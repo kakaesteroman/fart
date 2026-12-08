@@ -62,7 +62,10 @@ const cv=document.createElement('canvas');cv.width=512;cv.height=256;
 const tex=new THREE.CanvasTexture(cv);
 const sign=new THREE.Mesh(new THREE.PlaneGeometry(4,2),new THREE.MeshBasicMaterial({map:tex}));sign.position.set(0,2,-26.8);S.add(sign);
 let best=0,caught=null;
-function board(){const g=cv.getContext('2d');g.fillStyle='#1d5c3a';g.fillRect(0,0,512,256);g.fillStyle='#fff6dc';g.font='bold 40px sans-serif';g.fillText('Leaderboard',30,60);g.font='32px sans-serif';g.fillStyle=$('color').value;g.fillRect(30,112,30,30);g.fillStyle='#fff6dc';g.fillText(($('name').value||'Player')+': '+best.toFixed(0)+'s',75,140);tex.needsUpdate=true}
+let roster=[];
+function board(t=0){const g=cv.getContext('2d');g.fillStyle='#1d5c3a';g.fillRect(0,0,512,256);g.fillStyle='#fff6dc';g.font='bold 24px sans-serif';g.fillText('Survival time (your best '+best.toFixed(0)+'s)',20,30);g.font='18px sans-serif';
+ roster.map((a,i)=>({n:i?'Bot '+i:($('name').value||'Player'),s:a.at===undefined?t:a.at,it:a.it})).sort((x,y)=>y.s-x.s).forEach((r,i)=>{const x=i<8?20:270,y=62+(i%8)*25;g.fillStyle=r.it?'#ff8a75':'#fff6dc';g.fillText(r.n+': '+r.s.toFixed(0)+'s',x,y)});
+ tex.needsUpdate=true}
 board();
 let me,bots=[],on=false,time=0,mode,lvl,yaw=0,pitch=0;const keys={};
 const actor=()=>({p:new THREE.Vector3(),vy:0,ground:false,wall:false,it:false,cool:0,think:0,dir:new THREE.Vector3(),jump:false});
@@ -74,11 +77,16 @@ function start(){
   b.m=new THREE.Group();S.add(b.m);
   b.body=box(.8,.9,.6,'#a8713f',0,.55,0,b.m);box(.6,.5,.5,'#c89a6a',0,1.25,0,b.m);
   [-.14,.14].forEach(x=>box(.1,.1,.05,'#111111',x,1.32,.26,b.m));
+  box(.4,.22,.12,'#e0b98a',0,1.14,.28,b.m);
+  for(const x of [-.38,.38])box(.16,.2,.1,'#8a5a34',x,1.35,0,b.m);
+  for(const x of [-.55,.55]){box(.2,.9,.2,'#8a5a34',x,.6,.05,b.m);box(.28,.18,.3,'#c89a6a',x,.14,.1,b.m)}
   bots.push(b)}
- if(mode=='inf')infect(bots[0]);
+ roster=[me,...bots];if(mode=='inf')infect(bots[0]);board();
  on=true;$('menu').hidden=true;
 }
-function infect(a){if(a===me)caught=time;a.it=true;a.cool=1.5;if(a.body)a.body.material.color.set('#e8452c')}
+let ac;
+function beep(f){try{ac=ac||new AudioContext();ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.15,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.35);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.35)}catch(e){}}
+function infect(a){a.at=time;if(time>0){beep(a===me?160:520);if(a===me)hands.forEach(h=>buzz(h,1,300))}if(a===me)caught=time;a.it=true;a.cool=1.5;if(a.body)a.body.material.color.set('#e8452c')}
 function move(a,dt,speed){
  const r=.4,old=a.p.clone();a.wall=false;
  for(const k of ['x','z']){
@@ -138,7 +146,7 @@ function step(dt){
  const left=all.filter(a=>!a.it).length;
  $('hud').textContent=mode=='cas'?'Casual: explore the forest':(me.it?'You are infected, go tag them. ':'Run! ')+left+' survivors, '+time.toFixed(0)+'s';
 }
-function end(t){if(mode=='inf'){best=Math.max(best,caught===null?time:caught);board()}on=false;if(R.xr.isPresenting)setTimeout(()=>{if(R.xr.isPresenting)spawnVR()},3000);$('msg').textContent=t;$('menu').hidden=false;document.exitPointerLock&&document.exitPointerLock()}
+function end(t){if(mode=='inf'){best=Math.max(best,caught===null?time:caught);board(time)}on=false;if(R.xr.isPresenting)setTimeout(()=>{if(R.xr.isPresenting)spawnVR()},3000);$('msg').textContent=t;$('menu').hidden=false;document.exitPointerLock&&document.exitPointerLock()}
 $('play').onclick=()=>{start();try{const q=R.domElement.requestPointerLock();q&&q.catch(()=>{})}catch(e){}};
 $('name').oninput=$('color').oninput=board;
 addEventListener('keydown',e=>{keys[e.code]=true;if(on&&e.code=='Space')e.preventDefault();if(e.code=='Escape'&&on)end('Round stopped.')});
@@ -155,11 +163,16 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
 const rig=new THREE.Group();S.add(rig);
-const CFG={hand:.05,head:.15,arm:1.5,unstick:1,slide:.03,history:8,limit:.4,maxJump:6.5,mult:1.1};
+const CFG={hand:.05,head:.15,arm:1.5,unstick:1,slide:.03,history:8,limit:.3,maxJump:8,mult:1.35};
 const V=()=>new THREE.Vector3(),vel=V(),lastRig=V();let hist=[],lastHead=null;
-const hands=[0,1].map(i=>{const g=R.xr.getController(i);rig.add(g);
- const m=new THREE.Mesh(new THREE.SphereGeometry(.07,10,8),new THREE.MeshLambertMaterial({color:'#ff8833'}));S.add(m);
- return{g,m,last:null,was:false}});
+const lift=new THREE.Group();rig.add(lift);const EYE=1;
+function buzz(h,p,ms){try{h.pad.hapticActuators[0].pulse(p,ms)}catch(e){}}
+const hands=[0,1].map(i=>{const g=R.xr.getController(i);lift.add(g);
+ const m=new THREE.Group(),mat=new THREE.MeshLambertMaterial({color:'#ff8833'});S.add(m);
+ const part=(w,h,d,x,y,z)=>{const p=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);p.position.set(x,y,z);m.add(p)};
+ part(.1,.05,.1,0,0,0);for(const x of [-.033,0,.033])part(.025,.03,.07,x,0,-.08);part(.03,.03,.06,i?-.065:.065,0,-.02);part(.06,.06,.16,0,0,.12);
+ const h={g,m,mat,last:null,was:false,pad:null,side:'',held:[]};
+ g.addEventListener('connected',e=>{h.pad=e.data.gamepad;h.side=e.data.handedness});return h});
 const ground={x:0,z:0,w:30,d:30,lo:-5,hi:0};
 function cast(from,r,move){
  let best=null,t0=1.0001;
@@ -196,7 +209,7 @@ function handPos(h){
 }
 function vrMove(dt){
  if(dt<=0)return;
- if(!lastHead){if(!C.position.y)return;lastHead=headPos();lastRig.copy(rig.position);hands.forEach(h=>h.last=handPos(h))}
+ if(!lastHead){if(!C.position.y)return;lift.position.y=EYE-C.position.y;lastHead=headPos();lastRig.copy(rig.position);hands.forEach(h=>h.last=handPos(h))}
  const push=V();let touching=0,active=0;
  for(const h of hands){
   const cur=handPos(h),move=cur.clone().sub(h.last);move.y-=2*9.8*dt*dt;
@@ -232,24 +245,47 @@ function vrMove(dt){
  for(const h of hands){
   const cur=handPos(h);
   if(h.now&&cur.distanceTo(h.last)>CFG.unstick){h.last=cur;h.now=false}
-  h.was=h.now;h.m.position.copy(h.last);
+  if(h.now&&!h.was)buzz(h,.4,30);
+  h.was=h.now;h.m.position.copy(h.last);h.g.getWorldQuaternion(h.m.quaternion);
  }
  now=headPos();me.p.set(now.x,Math.max(0,now.y-1.3),now.z);
 }
-function spawnVR(){start();rig.position.set(-25.5,0,0);rig.rotation.y=-Math.PI/2;vel.set(0,0,0);hist=[];lastHead=null;hands.forEach(h=>h.was=false)}
+function spawnVR(){paused=false;start();rig.position.set(-25.5,0,0);rig.rotation.y=-Math.PI/2;vel.set(0,0,0);hist=[];lastHead=null;hands.forEach(h=>h.was=false)}
 $('vrb').onclick=async()=>{
  if(!navigator.xr){$('msg').textContent='VR is not available here. Open this page in the Quest browser over https.';return}
  try{
   const session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
   session.addEventListener('end',()=>{on=false;S.add(C);$('menu').hidden=false});
-  rig.add(C);C.position.set(0,0,0);C.rotation.set(0,0,0);
+  lift.add(C);C.position.set(0,0,0);C.rotation.set(0,0,0);
   await R.xr.setSession(session);spawnVR();
  }catch(e){$('msg').textContent='VR did not start: '+e.message}
 };
+const hc=document.createElement('canvas');hc.width=512;hc.height=256;const ht=new THREE.CanvasTexture(hc);
+const panel=new THREE.Mesh(new THREE.PlaneGeometry(.8,.4),new THREE.MeshBasicMaterial({map:ht,transparent:true,depthTest:false}));panel.renderOrder=9;C.add(panel);panel.visible=false;
+let paused=false;
+const cycle=id=>{const e=$(id);e.selectedIndex=(e.selectedIndex+1)%e.options.length};
+const label=id=>$(id).options[$(id).selectedIndex].text;
+function vrUI(){
+ panel.visible=true;
+ for(const h of hands){
+  const pressed=i=>{const d=!!(h.pad&&h.pad.buttons[i]&&h.pad.buttons[i].pressed),hit=d&&!h.held[i];h.held[i]=d;return hit};
+  const low=pressed(4),high=pressed(5);
+  if(h.side=='left'){if(low)paused=!paused;if(high&&paused)cycle('mode')}
+  else if(paused){if(low){spawnVR()}if(high)cycle('diff')}
+  if(pressed(3)&&paused)cycle('count');
+  h.mat.color.set(me&&me.it?'#e8452c':$('color').value);
+ }
+ const g=hc.getContext('2d');g.clearRect(0,0,512,256);g.fillStyle='#000a';g.fillRect(0,0,512,paused?256:44);g.fillStyle='#fff';g.font='22px sans-serif';
+ const lines=paused?['Paused (X to resume)','Y: mode = '+label('mode'),'B: difficulty = '+label('diff'),'Stick click: bots = '+label('count'),'A: start new round']:[on?$('hud').textContent:$('msg').textContent];
+ lines.forEach((t,i)=>g.fillText(t,12,30+i*44));ht.needsUpdate=true;
+ panel.position.set(0,paused?0:.28,-.9);
+}
+let shown=0;
 let last=0;
 R.setAnimationLoop(t=>{
  const dt=Math.min((t-last)/1000,.05);last=t;
- if(on)step(dt);
+ const vr=R.xr.isPresenting;if(vr&&me)vrUI();else{panel.visible=false;paused=false}
+ if(on&&!paused){step(dt);if(t-shown>1000){board(time);shown=t}}
  if(R.xr.isPresenting){}else if(me){C.position.set(me.p.x,me.p.y+1.3,me.p.z);C.rotation.set(pitch,yaw,0)}else{C.position.set(0,14,30);C.rotation.set(-.4,0,0)}
  R.render(S,C);
 });
