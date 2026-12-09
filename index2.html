@@ -1,0 +1,1859 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Neon Saber 3D — WebXR Rhythm Game</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <!-- Three.js (r128) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #050510;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        /* Subtle glowing pulse for UI badges */
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 15px rgba(236, 72, 153, 0.35); }
+            50% { box-shadow: 0 0 28px rgba(34, 211, 238, 0.55); }
+        }
+        .glow-card {
+            animation: pulseGlow 4s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-white antialiased">
+
+    <!-- 3D WebGL / WebXR Container -->
+    <div id="canvas-container" class="fixed inset-0 z-0"></div>
+
+    <!-- 2D UI Overlay (Visible on Desktop/Mobile & Before Entering VR) -->
+    <div id="ui-layer" class="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-4 sm:p-6">
+
+        <!-- Top Bar HUD (Hidden in Menu) -->
+        <div id="hud" class="hidden w-full max-w-5xl mx-auto flex flex-col gap-3">
+            <div class="flex items-center justify-between bg-slate-950/75 backdrop-blur-md border border-slate-800/80 rounded-2xl px-4 py-3 shadow-xl">
+                <!-- Score & Rank -->
+                <div class="flex items-center gap-4">
+                    <div>
+                        <div class="text-[10px] uppercase tracking-widest text-slate-400 font-bold">Score</div>
+                        <div id="hud-score" class="text-2xl sm:text-3xl font-black tracking-tight text-white">0</div>
+                    </div>
+                    <div class="h-8 w-px bg-slate-800"></div>
+                    <div>
+                        <div class="text-[10px] uppercase tracking-widest text-slate-400 font-bold">Rank</div>
+                        <div id="hud-rank" class="text-xl sm:text-2xl font-black text-cyan-400">SS</div>
+                    </div>
+                </div>
+
+                <!-- Combo & Multiplier -->
+                <div class="text-center">
+                    <div class="flex items-baseline justify-center gap-2">
+                        <span id="hud-combo" class="text-2xl sm:text-4xl font-black text-white">0</span>
+                        <span class="text-xs font-bold uppercase text-slate-400">Combo</span>
+                        <span id="hud-mult" class="ml-1 px-2 py-0.5 rounded-lg bg-fuchsia-500/25 border border-fuchsia-400/50 text-fuchsia-300 text-xs font-black">1x</span>
+                    </div>
+                    <!-- Last Cut Breakdown -->
+                    <div id="hud-cut-info" class="text-[11px] font-semibold text-slate-300 mt-0.5">
+                        Swing 100&deg; + Follow 50&deg; + Center = 115
+                    </div>
+                </div>
+
+                <!-- Quit / Pause Button -->
+                <div class="pointer-events-auto flex items-center gap-2">
+                    <button id="quit-btn" class="px-3 py-2 rounded-xl bg-slate-900/90 hover:bg-rose-600/80 border border-slate-700 text-xs font-bold uppercase tracking-wider transition cursor-pointer">
+                        Menu
+                    </button>
+                </div>
+            </div>
+
+            <!-- Energy & Song Progress Bars -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div class="bg-slate-950/75 backdrop-blur-md border border-slate-800/80 rounded-xl px-3 py-2 flex items-center gap-3">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-400 shrink-0">Energy</span>
+                    <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden">
+                        <div id="hud-energy-bar" class="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-150" style="width: 100%;"></div>
+                    </div>
+                </div>
+                <div class="bg-slate-950/75 backdrop-blur-md border border-slate-800/80 rounded-xl px-3 py-2 flex items-center gap-3">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-pink-400 shrink-0">Track</span>
+                    <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden">
+                        <div id="hud-progress-bar" class="h-full bg-gradient-to-r from-rose-500 to-fuchsia-400 transition-all duration-150" style="width: 0%;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Center Modal Container -->
+        <div class="my-auto mx-auto w-full flex items-center justify-center">
+
+            <!-- Start Menu Overlay -->
+            <div id="menu-overlay" class="pointer-events-auto glow-card flex flex-col items-center justify-center bg-slate-950/90 backdrop-blur-xl p-6 sm:p-8 rounded-3xl border border-slate-700/80 shadow-2xl max-w-lg w-full text-center">
+                <div class="inline-block px-3 py-1 rounded-full bg-pink-500/20 border border-pink-500/40 text-pink-300 text-xs font-bold tracking-widest uppercase mb-3">
+                    WebXR &bull; Meta Quest 3S Ready
+                </div>
+                <h1 class="text-4xl sm:text-5xl font-black tracking-tight mb-2 bg-gradient-to-r from-rose-500 via-fuchsia-400 to-cyan-400 bg-clip-text text-transparent">
+                    NEON SABER 3D
+                </h1>
+                <p class="text-slate-300 text-xs sm:text-sm mb-4 leading-relaxed">
+                    <span class="text-rose-400 font-bold">Left: Red</span> &bull; <span class="text-cyan-400 font-bold">Right: Blue</span><br/>
+                    Max 115 pts: <span class="text-white font-semibold">100&deg;</span> Pre-swing (70) + <span class="text-white font-semibold">50&deg;</span> Follow-through (30) + Center (15).
+                </p>
+
+                <!-- Song Selection -->
+                <div class="w-full mb-4 text-left">
+                    <div class="text-xs uppercase tracking-widest text-slate-400 font-bold mb-2">Select Track</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <button id="track-1-btn" class="track-btn active p-3 rounded-xl border-2 border-cyan-400 bg-cyan-500/20 text-left transition cursor-pointer">
+                            <div class="text-[11px] font-bold text-cyan-300 uppercase">Track 01 &bull; 128 BPM</div>
+                            <div class="text-sm font-black text-white">Cyber Overdrive</div>
+                            <div class="text-[11px] text-slate-300">Built-in Synth &bull; 1:06</div>
+                        </button>
+                        <button id="track-2-btn" class="track-btn p-3 rounded-xl border border-slate-700 bg-slate-900/80 hover:border-pink-400 text-left transition cursor-pointer">
+                            <div class="text-[11px] font-bold text-pink-400 uppercase">Track 02 &bull; 166 BPM</div>
+                            <div class="text-sm font-black text-white">COLLAPSE (Nullscape)</div>
+                            <div class="text-[11px] text-slate-300" id="track-2-status">Loads ./collapse.mp3</div>
+                        </button>
+                    </div>
+                    <div id="custom-audio-bar" class="hidden mt-2 flex items-center justify-between gap-2 bg-slate-900/90 border border-slate-700/80 rounded-xl px-3 py-2">
+                        <span class="text-xs text-slate-300 truncate" id="audio-file-label">GitHub path: <code class="text-pink-300">./collapse.mp3</code></span>
+                        <label class="shrink-0 px-2.5 py-1 rounded-lg bg-pink-600/30 hover:bg-pink-600/50 border border-pink-500/50 text-pink-200 text-xs font-bold cursor-pointer transition">
+                            Pick Local MP3
+                            <input type="file" id="audio-file-input" accept="audio/*" class="hidden" />
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Difficulty Selector -->
+                <div class="flex gap-2 mb-5 w-full justify-center">
+                    <button id="diff-normal" class="diff-btn flex-1 py-2 px-3 rounded-xl border border-slate-700 bg-slate-900/80 text-slate-300 text-xs font-bold uppercase tracking-wider hover:border-cyan-400 transition cursor-pointer">Normal</button>
+                    <button id="diff-hard" class="diff-btn active flex-1 py-2 px-3 rounded-xl border-2 border-cyan-400 bg-cyan-500/20 text-white text-xs font-bold uppercase tracking-wider transition cursor-pointer">Hard</button>
+                    <button id="diff-expert" class="diff-btn flex-1 py-2 px-3 rounded-xl border border-slate-700 bg-slate-900/80 text-slate-300 text-xs font-bold uppercase tracking-wider hover:border-pink-400 transition cursor-pointer">Expert+</button>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="flex flex-col sm:flex-row gap-3 w-full">
+                    <button id="play-desktop-btn" class="flex-1 py-3.5 px-6 rounded-xl font-bold text-white bg-gradient-to-r from-rose-600 to-cyan-600 hover:from-rose-500 hover:to-cyan-500 shadow-lg shadow-cyan-500/20 transition transform active:scale-95 cursor-pointer">
+                        Play Desktop / Touch
+                    </button>
+                    <button id="enter-vr-btn" class="flex-1 py-3.5 px-6 rounded-xl font-bold text-slate-950 bg-gradient-to-r from-emerald-400 to-teal-300 hover:from-emerald-300 hover:to-teal-200 shadow-lg shadow-emerald-500/25 transition transform active:scale-95 cursor-pointer">
+                        Enter VR (Meta Quest)
+                    </button>
+                </div>
+                <p id="vr-status" class="text-xs text-slate-400 mt-3">Checking WebXR headset support...</p>
+            </div>
+
+            <!-- Game Over / Stage Clear Overlay -->
+            <div id="gameover-overlay" class="hidden pointer-events-auto flex flex-col items-center justify-center bg-slate-950/90 backdrop-blur-xl p-6 sm:p-8 rounded-3xl border border-slate-700/80 shadow-2xl max-w-md w-full text-center">
+                <div id="end-badge" class="inline-block px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold tracking-widest uppercase mb-2">
+                    Stage Cleared!
+                </div>
+                <h2 id="end-title" class="text-3xl sm:text-4xl font-black text-white mb-4">TRACK COMPLETE</h2>
+
+                <div class="grid grid-cols-2 gap-3 w-full mb-5">
+                    <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3">
+                        <div class="text-[11px] uppercase text-slate-400 font-bold">Final Score</div>
+                        <div id="end-score" class="text-2xl font-black text-white">0</div>
+                    </div>
+                    <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3">
+                        <div class="text-[11px] uppercase text-slate-400 font-bold">Rank</div>
+                        <div id="end-rank" class="text-2xl font-black text-cyan-400">S</div>
+                    </div>
+                    <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3">
+                        <div class="text-[11px] uppercase text-slate-400 font-bold">Max Combo</div>
+                        <div id="end-combo" class="text-xl font-black text-fuchsia-400">0</div>
+                    </div>
+                    <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3">
+                        <div class="text-[11px] uppercase text-slate-400 font-bold">Accuracy</div>
+                        <div id="end-acc" class="text-xl font-black text-emerald-400">100%</div>
+                    </div>
+                </div>
+
+                <button id="restart-btn" class="w-full py-3.5 px-6 rounded-xl font-bold text-white bg-gradient-to-r from-rose-600 to-cyan-600 hover:from-rose-500 hover:to-cyan-500 shadow-lg transition transform active:scale-95 cursor-pointer">
+                    Back to Track Select
+                </button>
+            </div>
+        </div>
+
+        <!-- Bottom Desktop / Mobile Controls Hint -->
+        <div id="controls-hint" class="hidden text-center text-xs text-slate-400 bg-slate-950/60 backdrop-blur-sm py-1.5 px-4 rounded-full mx-auto border border-slate-800/70">
+            Desktop: Move mouse to swing sabers &bull; Hold <span class="text-white font-bold">A/D</span> or <span class="text-white font-bold">Left/Right</span> to dodge walls &bull; Hold <span class="text-white font-bold">S/Down</span> to crouch
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. GAME STATE & CONFIGURATION
+        // =========================================================================
+        const state = {
+            isPlaying: false,
+            isVR: false,
+            selectedTrack: 1, // 1 = Cyber Overdrive, 2 = COLLAPSE (Nullscape)
+            difficulty: 'hard',
+            score: 0,
+            maxPossibleScore: 0,
+            combo: 0,
+            maxCombo: 0,
+            multiplier: 1,
+            health: 100,
+            blocksHit: 0,
+            blocksTotal: 0,
+            bpm: 128,
+            songDuration: 66,
+            songElapsed: 0,
+            cameraShake: 0,
+            customAudioUrl: './collapse.mp3'
+        };
+
+        // HTML5 Audio element for Track 2 (GitHub ./collapse.mp3 or local picked file)
+        const songAudio = new Audio();
+        songAudio.preload = 'auto';
+        songAudio.crossOrigin = 'anonymous';
+        songAudio.src = state.customAudioUrl;
+        songAudio.addEventListener('loadedmetadata', () => {
+            if (state.selectedTrack === 2 && songAudio.duration && isFinite(songAudio.duration)) {
+                state.songDuration = songAudio.duration;
+                document.getElementById('track-2-status').textContent = `Ready (${Math.floor(songAudio.duration / 60)}:${String(Math.floor(songAudio.duration % 60)).padStart(2, '0')})`;
+            }
+        });
+        songAudio.addEventListener('error', () => {
+            if (state.selectedTrack === 2) {
+                document.getElementById('track-2-status').textContent = 'Pick MP3 or put collapse.mp3 in repo';
+            }
+        });
+
+        // =========================================================================
+        // 2. WEB AUDIO API SYNTHESIZER & SOUND EFFECTS
+        // =========================================================================
+        let audioCtx = null;
+        let musicInterval = null;
+        let beatStep = 0;
+
+        function ensureAudioCtx() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playSlashSFX(qualityRatio) {
+            try {
+                ensureAudioCtx();
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sawtooth';
+                const baseFreq = 220 + qualityRatio * 340;
+                osc.frequency.setValueAtTime(baseFreq, now);
+                osc.frequency.exponentialRampToValueAtTime(95, now + 0.14);
+
+                gain.gain.setValueAtTime(0.22, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.15);
+            } catch (e) {}
+        }
+
+        function playMissSFX() {
+            try {
+                ensureAudioCtx();
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(140, now);
+                osc.frequency.linearRampToValueAtTime(55, now + 0.22);
+                gain.gain.setValueAtTime(0.25, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.23);
+            } catch (e) {}
+        }
+
+        function playBombSFX() {
+            try {
+                ensureAudioCtx();
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(110, now);
+                osc.frequency.exponentialRampToValueAtTime(30, now + 0.35);
+                gain.gain.setValueAtTime(0.35, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.36);
+            } catch (e) {}
+        }
+
+        function startMusic(bpm) {
+            stopMusic();
+            ensureAudioCtx();
+            beatStep = 0;
+            const sixteenthMs = (60 / bpm / 4) * 1000;
+            const bassNotes = [55, 55, 65.41, 73.42, 55, 55, 82.41, 73.42];
+            const leadNotes = [220, 261.63, 329.63, 293.66, 392.00, 329.63, 261.63, 293.66];
+
+            musicInterval = setInterval(() => {
+                if (!state.isPlaying) return;
+                const now = audioCtx.currentTime;
+
+                // Kick on every quarter note
+                if (beatStep % 4 === 0) {
+                    const kick = audioCtx.createOscillator();
+                    const kGain = audioCtx.createGain();
+                    kick.type = 'sine';
+                    kick.frequency.setValueAtTime(135, now);
+                    kick.frequency.exponentialRampToValueAtTime(38, now + 0.12);
+                    kGain.gain.setValueAtTime(0.32, now);
+                    kGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+                    kick.connect(kGain);
+                    kGain.connect(audioCtx.destination);
+                    kick.start(now);
+                    kick.stop(now + 0.14);
+                }
+
+                // Synth bass on 8th notes
+                if (beatStep % 2 === 0) {
+                    const bass = audioCtx.createOscillator();
+                    const bGain = audioCtx.createGain();
+                    bass.type = 'sawtooth';
+                    const freq = bassNotes[Math.floor(beatStep / 2) % bassNotes.length];
+                    bass.frequency.setValueAtTime(freq, now);
+                    bGain.gain.setValueAtTime(0.11, now);
+                    bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+                    bass.connect(bGain);
+                    bGain.connect(audioCtx.destination);
+                    bass.start(now);
+                    bass.stop(now + 0.16);
+                }
+
+                // Lead arpeggio
+                if (beatStep % 2 === 1) {
+                    const lead = audioCtx.createOscillator();
+                    const lGain = audioCtx.createGain();
+                    lead.type = 'triangle';
+                    const lFreq = leadNotes[beatStep % leadNotes.length];
+                    lead.frequency.setValueAtTime(lFreq, now);
+                    lGain.gain.setValueAtTime(0.07, now);
+                    lGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+                    lead.connect(lGain);
+                    lGain.connect(audioCtx.destination);
+                    lead.start(now);
+                    lead.stop(now + 0.12);
+                }
+
+                beatStep++;
+            }, sixteenthMs);
+        }
+
+        function stopMusic() {
+            if (musicInterval) {
+                clearInterval(musicInterval);
+                musicInterval = null;
+            }
+        }
+
+        // =========================================================================
+        // 3. THREE.JS SCENE, LIGHTING, ARENA & FLOATING VR HUD
+        // =========================================================================
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x050510);
+        scene.fog = new THREE.FogExp2(0x050510, 0.022);
+
+        const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 120);
+        camera.position.set(0, 1.65, 2.6);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.xr.enabled = true;
+        container.appendChild(renderer.domElement);
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0x8899cc, 0.85);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+        dirLight.position.set(2, 8, 5);
+        scene.add(dirLight);
+
+        const redRimLight = new THREE.PointLight(0xff1e56, 2.0, 25);
+        redRimLight.position.set(-4, 2.5, -6);
+        scene.add(redRimLight);
+
+        const blueRimLight = new THREE.PointLight(0x00e5ff, 2.0, 25);
+        blueRimLight.position.set(4, 2.5, -6);
+        scene.add(blueRimLight);
+
+        // Runway Platform
+        const runwayGeo = new THREE.BoxGeometry(3.4, 0.12, 52);
+        const runwayMat = new THREE.MeshStandardMaterial({
+            color: 0x0b0d1f,
+            roughness: 0.25,
+            metalness: 0.8
+        });
+        const runway = new THREE.Mesh(runwayGeo, runwayMat);
+        runway.position.set(0, -0.06, -22);
+        scene.add(runway);
+
+        // Neon Runway Rails
+        const leftRail = new THREE.Mesh(
+            new THREE.BoxGeometry(0.06, 0.08, 52),
+            new THREE.MeshBasicMaterial({ color: 0xff1e56 })
+        );
+        leftRail.position.set(-1.72, 0.02, -22);
+        scene.add(leftRail);
+
+        const rightRail = new THREE.Mesh(
+            new THREE.BoxGeometry(0.06, 0.08, 52),
+            new THREE.MeshBasicMaterial({ color: 0x00e5ff })
+        );
+        rightRail.position.set(1.72, 0.02, -22);
+        scene.add(rightRail);
+
+        // Neon Arches along the tunnel
+        const arches = [];
+        for (let i = 0; i < 10; i++) {
+            const archGroup = new THREE.Group();
+            const archMat = new THREE.MeshBasicMaterial({
+                color: i % 2 === 0 ? 0xff1e56 : 0x00e5ff,
+                transparent: true,
+                opacity: 0.45
+            });
+            const leftPost = new THREE.Mesh(new THREE.BoxGeometry(0.06, 3.8, 0.06), archMat);
+            leftPost.position.set(-2.3, 1.9, 0);
+            const rightPost = new THREE.Mesh(new THREE.BoxGeometry(0.06, 3.8, 0.06), archMat);
+            rightPost.position.set(2.3, 1.9, 0);
+            const topBeam = new THREE.Mesh(new THREE.BoxGeometry(4.66, 0.06, 0.06), archMat);
+            topBeam.position.set(0, 3.8, 0);
+
+            archGroup.add(leftPost, rightPost, topBeam);
+            archGroup.position.z = -i * 5 - 3;
+            scene.add(archGroup);
+            arches.push(archGroup);
+        }
+
+        // =========================================================================
+        // 4. FLOATING 3D VR HUD (FOR META QUEST 3S)
+        // =========================================================================
+        const vrHudCanvas = document.createElement('canvas');
+        vrHudCanvas.width = 1024;
+        vrHudCanvas.height = 256;
+        const vrHudCtx = vrHudCanvas.getContext('2d');
+        const vrHudTex = new THREE.CanvasTexture(vrHudCanvas);
+        const vrHudMesh = new THREE.Mesh(
+            new THREE.PlaneGeometry(3.8, 0.95),
+            new THREE.MeshBasicMaterial({ map: vrHudTex, transparent: true, opacity: 0.92 })
+        );
+        vrHudMesh.position.set(0, 3.15, -6.5);
+        vrHudMesh.rotation.x = 0.16;
+        scene.add(vrHudMesh);
+
+        function updateVRHud(lastCutText = '100° Pre-Swing + 50° Follow + Center') {
+            const ctx = vrHudCtx;
+            ctx.clearRect(0, 0, 1024, 256);
+
+            // Glass panel background
+            ctx.fillStyle = 'rgba(8, 12, 28, 0.78)';
+            ctx.beginPath();
+            ctx.roundRect(16, 16, 992, 224, 28);
+            ctx.fill();
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = 'rgba(34, 211, 238, 0.55)';
+            ctx.stroke();
+
+            // Score
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = 'bold 22px Inter, sans-serif';
+            ctx.fillText('SCORE', 54, 64);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '900 62px Inter, sans-serif';
+            ctx.fillText(state.score.toLocaleString(), 54, 132);
+
+            // Combo & Multiplier
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#f472b6';
+            ctx.font = 'bold 24px Inter, sans-serif';
+            ctx.fillText(`COMBO (${state.multiplier}x)`, 512, 64);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '900 66px Inter, sans-serif';
+            ctx.fillText(`${state.combo}`, 512, 134);
+
+            // Cut formula readout
+            ctx.fillStyle = '#38bdf8';
+            ctx.font = 'bold 22px Inter, sans-serif';
+            ctx.fillText(lastCutText, 512, 174);
+
+            // Rank
+            const rank = computeRank();
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = 'bold 22px Inter, sans-serif';
+            ctx.fillText('RANK', 968, 64);
+            ctx.fillStyle = '#22d3ee';
+            ctx.font = '900 64px Inter, sans-serif';
+            ctx.fillText(rank, 968, 134);
+
+            // Energy Bar
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(54, 198, 914, 18);
+            ctx.fillStyle = state.health > 30 ? '#10b981' : '#f43f5e';
+            ctx.fillRect(54, 198, 914 * Math.max(0, state.health / 100), 18);
+
+            vrHudTex.needsUpdate = true;
+        }
+        updateVRHud();
+
+        // =========================================================================
+        // 5. SABERS & 100° / 50° / CENTER SWING TRACKING
+        // =========================================================================
+        function createSaber(colorHex) {
+            const group = new THREE.Group();
+
+            // Hilt
+            const hilt = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.024, 0.028, 0.24, 16),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.9, roughness: 0.2 })
+            );
+            hilt.rotation.x = Math.PI / 2;
+            hilt.position.z = 0.08;
+            group.add(hilt);
+
+            // Glowing Blade Core
+            const bladeLength = 1.12;
+            const core = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.012, 0.012, bladeLength, 16),
+                new THREE.MeshBasicMaterial({ color: 0xffffff })
+            );
+            core.rotation.x = Math.PI / 2;
+            core.position.z = -bladeLength / 2 - 0.04;
+            group.add(core);
+
+            // Outer Neon Aura
+            const aura = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.028, 0.028, bladeLength + 0.02, 16),
+                new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.45 })
+            );
+            aura.rotation.x = Math.PI / 2;
+            aura.position.z = -bladeLength / 2 - 0.04;
+            group.add(aura);
+
+            // Tip position helper
+            const tipObj = new THREE.Object3D();
+            tipObj.position.set(0, 0, -bladeLength - 0.04);
+            group.add(tipObj);
+
+            // Ribbon trail history
+            const trailPoints = [];
+            const maxTrail = 10;
+            const trailGeo = new THREE.BufferGeometry();
+            const trailPositions = new Float32Array(maxTrail * 2 * 3);
+            trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPositions, 3));
+            const trailMat = new THREE.MeshBasicMaterial({
+                color: colorHex,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.35
+            });
+            const trailMesh = new THREE.Mesh(trailGeo, trailMat);
+            trailMesh.frustumCulled = false;
+            scene.add(trailMesh);
+
+            return {
+                group,
+                tipObj,
+                trailPoints,
+                trailMesh,
+                colorHex,
+                prevTipPos: new THREE.Vector3(),
+                currTipPos: new THREE.Vector3(),
+                prevDir: new THREE.Vector3(0, 0, -1),
+                currDir: new THREE.Vector3(0, 0, -1),
+                velocity: new THREE.Vector3(),
+                angleHistory: [], // stores { time, dir } for pre-swing arc
+                activeFollowThroughs: [] // tracks post-cut 50° follow-through!
+            };
+        }
+
+        const redSaber = createSaber(0xff1e56);
+        const blueSaber = createSaber(0x00e5ff);
+        redSaber.group.position.set(-0.45, 1.15, 1.9);
+        blueSaber.group.position.set(0.45, 1.15, 1.9);
+        scene.add(redSaber.group);
+        scene.add(blueSaber.group);
+
+        // WebXR Controllers (Meta Quest 3S Touch Plus)
+        const controller0 = renderer.xr.getController(0);
+        const controller1 = renderer.xr.getController(1);
+        scene.add(controller0);
+        scene.add(controller1);
+
+        // Desktop / Touch Input Tracking
+        const pointer = { x: 0, y: 0, active: false };
+        const keys = { left: false, right: false, crouch: false };
+        let playerOffsetX = 0;
+        let playerCrouchY = 0;
+
+        window.addEventListener('mousemove', (e) => {
+            pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+            pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            pointer.active = true;
+        });
+
+        window.addEventListener('touchmove', (e) => {
+            if (e.touches.length > 0) {
+                const t = e.touches[0];
+                pointer.x = (t.clientX / window.innerWidth) * 2 - 1;
+                pointer.y = -(t.clientY / window.innerHeight) * 2 + 1;
+                pointer.active = true;
+            }
+        }, { passive: true });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'a' || e.key === 'A' || e.key === 'ArrowLeft') keys.left = true;
+            if (e.key === 'd' || e.key === 'D' || e.key === 'ArrowRight') keys.right = true;
+            if (e.key === 's' || e.key === 'S' || e.key === 'ArrowDown') keys.crouch = true;
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'a' || e.key === 'A' || e.key === 'ArrowLeft') keys.left = false;
+            if (e.key === 'd' || e.key === 'D' || e.key === 'ArrowRight') keys.right = false;
+            if (e.key === 's' || e.key === 'S' || e.key === 'ArrowDown') keys.crouch = false;
+        });
+
+        function updateSabers(dt, nowSec) {
+            if (renderer.xr.isPresenting) {
+                // Map Quest 3S controllers directly
+                [controller0, controller1].forEach((ctrl, idx) => {
+                    const saber = idx === 0 ? redSaber : blueSaber;
+                    saber.group.position.copy(ctrl.position);
+                    saber.group.quaternion.copy(ctrl.quaternion);
+                });
+            } else {
+                // Smooth player horizontal dodge & crouch on Desktop/Mobile
+                const targetX = (keys.right ? 0.65 : 0) - (keys.left ? 0.65 : 0);
+                playerOffsetX += (targetX - playerOffsetX) * Math.min(1, dt * 12);
+                const targetCrouch = keys.crouch ? -0.55 : 0;
+                playerCrouchY += (targetCrouch - playerCrouchY) * Math.min(1, dt * 12);
+
+                camera.position.x = playerOffsetX + (Math.random() - 0.5) * state.cameraShake;
+                camera.position.y = 1.65 + playerCrouchY + (Math.random() - 0.5) * state.cameraShake;
+                state.cameraShake = Math.max(0, state.cameraShake - dt * 1.8);
+
+                // Ergonomic dual-saber wrist & arm kinematics for mouse/touch
+                const baseY = 1.22 + playerCrouchY + pointer.y * 0.62;
+                const centerX = playerOffsetX + pointer.x * 1.15;
+
+                redSaber.group.position.set(centerX - 0.34, baseY, 1.95);
+                blueSaber.group.position.set(centerX + 0.34, baseY, 1.95);
+
+                const pitch = pointer.y * 1.15;
+                const yaw = -pointer.x * 0.95;
+                const roll = -pointer.x * 0.65;
+
+                redSaber.group.rotation.set(pitch, yaw + 0.12, roll + 0.15);
+                blueSaber.group.rotation.set(pitch, yaw - 0.12, roll - 0.15);
+            }
+
+            // Update blade vectors, trails, pre-swing arc history, and post-cut follow-through!
+            [redSaber, blueSaber].forEach((saber) => {
+                saber.group.updateMatrixWorld(true);
+                saber.prevTipPos.copy(saber.currTipPos);
+                saber.prevDir.copy(saber.currDir);
+
+                saber.tipObj.getWorldPosition(saber.currTipPos);
+                const hiltPos = new THREE.Vector3();
+                saber.group.getWorldPosition(hiltPos);
+                saber.currDir.subVectors(saber.currTipPos, hiltPos).normalize();
+
+                if (dt > 0) {
+                    saber.velocity.subVectors(saber.currTipPos, saber.prevTipPos).divideScalar(dt);
+                }
+
+                // Store angle samples over last 0.25s for 100° Pre-Swing calculation
+                saber.angleHistory.push({ time: nowSec, dir: saber.currDir.clone() });
+                while (saber.angleHistory.length > 0 && nowSec - saber.angleHistory[0].time > 0.28) {
+                    saber.angleHistory.shift();
+                }
+
+                // Update active 50° Follow-Through trackers
+                for (let i = saber.activeFollowThroughs.length - 1; i >= 0; i--) {
+                    const ft = saber.activeFollowThroughs[i];
+                    const stepDeg = THREE.MathUtils.radToDeg(ft.lastDir.angleTo(saber.currDir));
+                    ft.accumulatedDeg += stepDeg;
+                    ft.lastDir.copy(saber.currDir);
+                    ft.elapsed += dt;
+
+                    // Award follow-through points up to 30 pts (clamped at >= 50 degrees!)
+                    const clampedFollowDeg = Math.min(50, ft.accumulatedDeg);
+                    const newFollowPts = Math.round((clampedFollowDeg / 50) * 30);
+                    if (newFollowPts > ft.awardedPts) {
+                        const diffPts = newFollowPts - ft.awardedPts;
+                        ft.awardedPts = newFollowPts;
+                        state.score += diffPts * state.multiplier;
+                        updateHUD();
+                        updateVRHud(`Cut: ${ft.prePts} + ${ft.awardedPts} + ${ft.centerPts} = ${ft.prePts + ft.awardedPts + ft.centerPts}`);
+                    }
+
+                    if (ft.elapsed >= 0.26 || ft.awardedPts >= 30) {
+                        saber.activeFollowThroughs.splice(i, 1);
+                    }
+                }
+
+                // Update Saber Ribbon Trail
+                saber.trailPoints.unshift({
+                    hilt: hiltPos.clone(),
+                    tip: saber.currTipPos.clone()
+                });
+                if (saber.trailPoints.length > 10) saber.trailPoints.pop();
+
+                const posAttr = saber.trailMesh.geometry.attributes.position;
+                for (let i = 0; i < 10; i++) {
+                    const pt = saber.trailPoints[Math.min(i, saber.trailPoints.length - 1)];
+                    if (pt) {
+                        posAttr.setXYZ(i * 2, pt.hilt.x, pt.hilt.y, pt.hilt.z);
+                        posAttr.setXYZ(i * 2 + 1, pt.tip.x, pt.tip.y, pt.tip.z);
+                    }
+                }
+                posAttr.needsUpdate = true;
+            });
+        }
+
+        // =========================================================================
+        // 6. NOTE SPAWNER (BLOCKS, BOMBS, WALLS, CHAINS, ARCS)
+        // =========================================================================
+        const LANE_X = [-0.78, -0.26, 0.26, 0.78];
+        const LAYER_Y = [0.75, 1.25, 1.75];
+
+        const DIR_MAP = {
+            up:    { rotZ: Math.PI,      vec: new THREE.Vector2(0, 1) },
+            down:  { rotZ: 0,            vec: new THREE.Vector2(0, -1) },
+            left:  { rotZ: -Math.PI / 2, vec: new THREE.Vector2(-1, 0) },
+            right: { rotZ: Math.PI / 2,  vec: new THREE.Vector2(1, 0) },
+            any:   { rotZ: 0,            vec: new THREE.Vector2(0, 0), isDot: true }
+        };
+
+        const activeObjects = [];
+        const particles = [];
+        const floatingPopups = [];
+        const scheduledEvents = [];
+
+        function getNoteSpeed() {
+            if (state.difficulty === 'normal') return 14;
+            if (state.difficulty === 'expert') return 21;
+            return 17.5; // hard
+        }
+
+        // Helper: create rounded beveled block with directional arrow or dot
+        function createNoteMesh(colorType, dirObj, scaleY = 1) {
+            const group = new THREE.Group();
+            const isRed = colorType === 'red';
+            const mainColor = isRed ? 0xff1e56 : 0x00e5ff;
+
+            const boxGeo = new THREE.BoxGeometry(0.42, 0.42 * scaleY, 0.42);
+            const boxMat = new THREE.MeshStandardMaterial({
+                color: mainColor,
+                roughness: 0.2,
+                metalness: 0.35,
+                emissive: mainColor,
+                emissiveIntensity: 0.28
+            });
+            const box = new THREE.Mesh(boxGeo, boxMat);
+            group.add(box);
+
+            // White front directional arrow or dot
+            if (dirObj.isDot) {
+                const dot = new THREE.Mesh(
+                    new THREE.CircleGeometry(0.085, 16),
+                    new THREE.MeshBasicMaterial({ color: 0xffffff })
+                );
+                dot.position.z = 0.215;
+                group.add(dot);
+            } else {
+                const shape = new THREE.Shape();
+                shape.moveTo(0, -0.13);
+                shape.lineTo(0.14, 0.06);
+                shape.lineTo(-0.14, 0.06);
+                shape.closePath();
+
+                const arrow = new THREE.Mesh(
+                    new THREE.ShapeGeometry(shape),
+                    new THREE.MeshBasicMaterial({ color: 0xffffff })
+                );
+                arrow.position.z = 0.215;
+                arrow.rotation.z = dirObj.rotZ;
+                group.add(arrow);
+            }
+
+            return group;
+        }
+
+        function spawnBlock(colorType, lane, layer, dirObj) {
+            const mesh = createNoteMesh(colorType, dirObj, 1);
+            mesh.position.set(LANE_X[lane], LAYER_Y[layer], -42);
+            scene.add(mesh);
+
+            state.blocksTotal++;
+            state.maxPossibleScore += 115 * 8;
+
+            activeObjects.push({
+                type: 'block',
+                color: colorType,
+                dirObj,
+                mesh,
+                hit: false
+            });
+        }
+
+        function spawnBomb(lane, layer) {
+            const group = new THREE.Group();
+            const core = new THREE.Mesh(
+                new THREE.IcosahedronGeometry(0.21, 1),
+                new THREE.MeshStandardMaterial({
+                    color: 0x1e293b,
+                    roughness: 0.3,
+                    metalness: 0.85,
+                    emissive: 0xff0044,
+                    emissiveIntensity: 0.35
+                })
+            );
+            group.add(core);
+
+            // Spikes
+            const spikeMat = new THREE.MeshBasicMaterial({ color: 0xff2a6d });
+            for (let i = 0; i < 6; i++) {
+                const spike = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.12, 8), spikeMat);
+                if (i === 0) spike.position.y = 0.22;
+                if (i === 1) { spike.position.y = -0.22; spike.rotation.z = Math.PI; }
+                if (i === 2) { spike.position.x = 0.22; spike.rotation.z = -Math.PI / 2; }
+                if (i === 3) { spike.position.x = -0.22; spike.rotation.z = Math.PI / 2; }
+                if (i === 4) { spike.position.z = 0.22; spike.rotation.x = Math.PI / 2; }
+                if (i === 5) { spike.position.z = -0.22; spike.rotation.x = -Math.PI / 2; }
+                group.add(spike);
+            }
+
+            group.position.set(LANE_X[lane], LAYER_Y[layer], -42);
+            scene.add(group);
+
+            activeObjects.push({
+                type: 'bomb',
+                mesh: group,
+                hit: false
+            });
+        }
+
+        function spawnWall(startLane, widthLanes, wallType, durationBeats) {
+            const width = widthLanes * 0.52;
+            const height = wallType === 'crouch' ? 1.15 : 2.35;
+            const posY = wallType === 'crouch' ? 1.88 : 1.18;
+            const depth = Math.max(1.2, (durationBeats * 60 / state.bpm) * getNoteSpeed());
+
+            const centerX = LANE_X[startLane] + ((widthLanes - 1) * 0.52) / 2;
+
+            const wallGeo = new THREE.BoxGeometry(width, height, depth);
+            const wallMat = new THREE.MeshStandardMaterial({
+                color: 0xff1744,
+                transparent: true,
+                opacity: 0.36,
+                emissive: 0xff1744,
+                emissiveIntensity: 0.45
+            });
+            const mesh = new THREE.Mesh(wallGeo, wallMat);
+
+            // Wireframe border
+            const edges = new THREE.EdgesGeometry(wallGeo);
+            const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0xff8a80 }));
+            mesh.add(line);
+
+            mesh.position.set(centerX, posY, -42 - depth / 2);
+            scene.add(mesh);
+
+            activeObjects.push({
+                type: 'wall',
+                mesh,
+                width,
+                height,
+                depth,
+                damageCooldown: 0
+            });
+        }
+
+        function spawnChain(colorType, startLane, startLayer, endLane, endLayer, dirObj, links = 4) {
+            // Head block
+            spawnBlock(colorType, startLane, startLayer, dirObj);
+
+            // Chain burst links trailing behind
+            for (let i = 1; i <= links; i++) {
+                const t = i / links;
+                const x = THREE.MathUtils.lerp(LANE_X[startLane], LANE_X[endLane], t);
+                const y = THREE.MathUtils.lerp(LAYER_Y[startLayer], LAYER_Y[endLayer], t);
+                const zOffset = i * 0.45;
+
+                const linkMesh = createNoteMesh(colorType, DIR_MAP.any, 0.34);
+                linkMesh.position.set(x, y, -42 - zOffset);
+                scene.add(linkMesh);
+
+                state.blocksTotal++;
+                state.maxPossibleScore += 45 * 8;
+
+                activeObjects.push({
+                    type: 'chain',
+                    color: colorType,
+                    mesh: linkMesh,
+                    hit: false
+                });
+            }
+        }
+
+        function spawnArc(colorType, startLane, startLayer, endLane, endLayer, durationBeats, dirObj) {
+            const p0 = new THREE.Vector3(LANE_X[startLane], LAYER_Y[startLayer], -42);
+            const depth = (durationBeats * 60 / state.bpm) * getNoteSpeed();
+            const p1 = new THREE.Vector3(
+                (LANE_X[startLane] + LANE_X[endLane]) / 2,
+                Math.max(LAYER_Y[startLayer], LAYER_Y[endLayer]) + 0.35,
+                -42 - depth * 0.5
+            );
+            const p2 = new THREE.Vector3(LANE_X[endLane], LAYER_Y[endLayer], -42 - depth);
+
+            const curve = new THREE.QuadraticBezierCurve3(p0, p1, p2);
+            const tubeGeo = new THREE.TubeGeometry(curve, 24, 0.045, 8, false);
+            const tubeMat = new THREE.MeshBasicMaterial({
+                color: colorType === 'red' ? 0xff1e56 : 0x00e5ff,
+                transparent: true,
+                opacity: 0.65
+            });
+            const mesh = new THREE.Mesh(tubeGeo, tubeMat);
+            scene.add(mesh);
+
+            activeObjects.push({
+                type: 'arc',
+                mesh,
+                depth
+            });
+        }
+
+        // =========================================================================
+        // 7. CHOREOGRAPHED LEVEL BEATMAPS (TRACK 1 & TRACK 2: COLLAPSE)
+        // =========================================================================
+        function buildLevelBeatmap() {
+            scheduledEvents.length = 0;
+            const add = (beat, fn) => scheduledEvents.push({ beat, fn, triggered: false });
+
+            if (state.selectedTrack === 2) {
+                // =====================================================================
+                // TRACK 2: "COLLAPSE - An original song about Nullscape" (~166 BPM)
+                // =====================================================================
+                state.bpm = 166;
+                state.songDuration = (songAudio.duration && isFinite(songAudio.duration)) ? songAudio.duration : 188;
+
+                // INTRO GUITAR RIFF (Beats 4 - 44)
+                add(4, () => { spawnBlock('red', 1, 0, DIR_MAP.down); spawnBlock('blue', 2, 0, DIR_MAP.down); });
+                add(8, () => { spawnBlock('red', 0, 1, DIR_MAP.left); spawnBlock('blue', 3, 1, DIR_MAP.right); });
+                add(12, () => { spawnBlock('red', 1, 2, DIR_MAP.up); spawnBlock('blue', 2, 2, DIR_MAP.up); });
+                add(16, () => { spawnChain('red', 0, 2, 1, 0, DIR_MAP.down, 4); spawnChain('blue', 3, 2, 2, 0, DIR_MAP.down, 4); });
+
+                for (let b = 20; b <= 40; b += 4) {
+                    const flip = ((b / 4) % 2 === 0);
+                    add(b, () => {
+                        spawnBlock('red', flip ? 1 : 0, flip ? 0 : 1, flip ? DIR_MAP.down : DIR_MAP.up);
+                        spawnBlock('blue', flip ? 2 : 3, flip ? 1 : 0, flip ? DIR_MAP.up : DIR_MAP.down);
+                    });
+                    add(b + 2, () => {
+                        spawnBlock('red', flip ? 0 : 1, 2, DIR_MAP.any);
+                        spawnBlock('blue', flip ? 3 : 2, 2, DIR_MAP.any);
+                    });
+                }
+                add(44, () => { spawnWall(1, 2, 'full', 2); spawnBlock('red', 0, 1, DIR_MAP.down); spawnBlock('blue', 3, 1, DIR_MAP.down); });
+
+                // VERSE 1 ("We've ended up in here..." Beats 48 - 112)
+                for (let b = 48; b <= 108; b += 4) {
+                    const step = (b - 48) / 4;
+                    if (step % 4 === 0) {
+                        add(b, () => { spawnBlock('red', 1, 0, DIR_MAP.down); spawnArc('red', 1, 0, 0, 2, 2, DIR_MAP.down); });
+                        add(b + 2, () => spawnBlock('blue', 2, 1, DIR_MAP.right));
+                    } else if (step % 4 === 1) {
+                        add(b, () => { spawnBlock('blue', 2, 0, DIR_MAP.down); spawnArc('blue', 2, 0, 3, 2, 2, DIR_MAP.down); });
+                        add(b + 2, () => spawnBlock('red', 1, 1, DIR_MAP.left));
+                    } else if (step % 4 === 2) {
+                        add(b, () => { spawnWall(0, 2, 'full', 2.5); spawnBlock('blue', 2, 1, DIR_MAP.down); });
+                        add(b + 2, () => spawnChain('blue', 3, 2, 2, 0, DIR_MAP.down, 4));
+                    } else {
+                        add(b, () => { spawnWall(2, 2, 'full', 2.5); spawnBlock('red', 1, 1, DIR_MAP.down); });
+                        add(b + 2, () => spawnChain('red', 0, 2, 1, 0, DIR_MAP.down, 4));
+                    }
+                }
+
+                // PRE-CHORUS BUILDUP ("But is that really how it goes..." Beats 114 - 134)
+                for (let b = 114; b <= 130; b += 2) {
+                    const up = ((b / 2) % 2 === 0);
+                    add(b, () => {
+                        spawnBlock('red', 1, up ? 2 : 0, up ? DIR_MAP.up : DIR_MAP.down);
+                        spawnBlock('blue', 2, up ? 2 : 0, up ? DIR_MAP.up : DIR_MAP.down);
+                    });
+                }
+                add(132, () => { spawnBomb(1, 1); spawnBomb(2, 1); spawnBlock('red', 0, 2, DIR_MAP.down); spawnBlock('blue', 3, 2, DIR_MAP.down); });
+
+                // CHORUS 1 ("It's never wanted to be decided... save us!" Beats 136 - 208)
+                const chorusPatterns = [
+                    () => { spawnBlock('red', 0, 0, DIR_MAP.down); spawnBlock('blue', 3, 2, DIR_MAP.up); },
+                    () => { spawnBlock('red', 0, 2, DIR_MAP.up); spawnBlock('blue', 3, 0, DIR_MAP.down); },
+                    () => { spawnChain('red', 1, 2, 0, 0, DIR_MAP.down, 5); spawnBlock('blue', 2, 1, DIR_MAP.right); },
+                    () => { spawnBlock('red', 1, 1, DIR_MAP.left); spawnChain('blue', 2, 2, 3, 0, DIR_MAP.down, 5); },
+                    () => { spawnWall(0, 4, 'crouch', 2.5); spawnBlock('red', 1, 0, DIR_MAP.left); spawnBlock('blue', 2, 0, DIR_MAP.right); },
+                    () => { spawnBlock('red', 2, 1, DIR_MAP.right); spawnBlock('blue', 1, 1, DIR_MAP.left); },
+                    () => { spawnBomb(0, 0); spawnBomb(3, 0); spawnBlock('red', 1, 2, DIR_MAP.down); spawnBlock('blue', 2, 2, DIR_MAP.down); },
+                    () => { spawnBlock('red', 0, 1, DIR_MAP.up); spawnBlock('blue', 3, 1, DIR_MAP.up); }
+                ];
+                let cIdx = 0;
+                for (let b = 136; b <= 206; b += 2) {
+                    const pat = chorusPatterns[cIdx % chorusPatterns.length];
+                    add(b, pat);
+                    cIdx++;
+                }
+
+                // VERSE 2 & SECOND CHORUS (Beats 212 - 332)
+                for (let b = 212; b <= 264; b += 4) {
+                    const alt = ((b / 4) % 2 === 0);
+                    add(b, () => {
+                        spawnBlock('red', alt ? 0 : 1, 1, alt ? DIR_MAP.left : DIR_MAP.down);
+                        spawnBlock('blue', alt ? 3 : 2, 1, alt ? DIR_MAP.right : DIR_MAP.down);
+                    });
+                    add(b + 2, () => {
+                        if (alt) spawnWall(1, 2, 'full', 2);
+                        spawnBlock('red', 1, 2, DIR_MAP.up);
+                        spawnBlock('blue', 2, 2, DIR_MAP.up);
+                    });
+                }
+
+                for (let b = 268; b <= 332; b += 2) {
+                    const pat = chorusPatterns[cIdx % chorusPatterns.length];
+                    add(b, pat);
+                    cIdx++;
+                }
+
+                // SLOW ATMOSPHERIC BREAKDOWN ("And when the whole wide world collapses..." Beats 338 - 394)
+                add(340, () => {
+                    spawnBlock('red', 1, 1, DIR_MAP.down);
+                    spawnArc('red', 1, 1, 0, 2, 6, DIR_MAP.down);
+                });
+                add(348, () => {
+                    spawnBlock('blue', 2, 1, DIR_MAP.down);
+                    spawnArc('blue', 2, 1, 3, 2, 6, DIR_MAP.down);
+                });
+                add(356, () => {
+                    spawnBlock('red', 0, 2, DIR_MAP.any);
+                    spawnBlock('blue', 3, 2, DIR_MAP.any);
+                    spawnArc('red', 0, 2, 1, 0, 6, DIR_MAP.down);
+                    spawnArc('blue', 3, 2, 2, 0, 6, DIR_MAP.down);
+                });
+                add(368, () => { spawnBlock('red', 1, 0, DIR_MAP.up); spawnBlock('blue', 2, 0, DIR_MAP.up); });
+                add(376, () => { spawnChain('red', 0, 1, 1, 2, DIR_MAP.up, 5); spawnChain('blue', 3, 1, 2, 2, DIR_MAP.up, 5); });
+                add(386, () => { spawnWall(0, 4, 'crouch', 4); spawnBlock('red', 1, 0, DIR_MAP.any); spawnBlock('blue', 2, 0, DIR_MAP.any); });
+
+                // FINAL EXPLOSIVE CLIMAX & GUITAR SOLO OUTRO (Beats 396 - 504)
+                for (let b = 396; b <= 496; b += 2) {
+                    const pat = chorusPatterns[cIdx % chorusPatterns.length];
+                    add(b, pat);
+                    cIdx++;
+                }
+                add(500, () => {
+                    spawnChain('red', 0, 2, 1, 0, DIR_MAP.down, 6);
+                    spawnChain('blue', 3, 2, 2, 0, DIR_MAP.down, 6);
+                });
+                add(504, () => {
+                    spawnBlock('red', 1, 1, DIR_MAP.any);
+                    spawnBlock('blue', 2, 1, DIR_MAP.any);
+                });
+            } else {
+                // =====================================================================
+                // TRACK 1: "CYBER OVERDRIVE" (Built-in Synth - 128 BPM)
+                // =====================================================================
+                state.bpm = 128;
+                state.songDuration = 66;
+
+                add(4, () => { spawnBlock('red', 1, 0, DIR_MAP.down); spawnArc('red', 1, 0, 1, 2, 2, DIR_MAP.down); });
+                add(6, () => spawnBlock('red', 1, 2, DIR_MAP.up));
+                add(8, () => { spawnBlock('blue', 2, 0, DIR_MAP.down); spawnArc('blue', 2, 0, 2, 2, 2, DIR_MAP.down); });
+                add(10, () => spawnBlock('blue', 2, 2, DIR_MAP.up));
+
+                add(12, () => { spawnBlock('red', 0, 1, DIR_MAP.left); spawnBlock('blue', 3, 1, DIR_MAP.right); });
+                add(14, () => { spawnBlock('red', 1, 1, DIR_MAP.right); spawnBlock('blue', 2, 1, DIR_MAP.left); });
+                add(16, () => { spawnBlock('red', 1, 0, DIR_MAP.down); spawnBlock('blue', 2, 0, DIR_MAP.down); });
+
+                add(18, () => spawnWall(0, 2, 'full', 3));
+                add(19, () => spawnBlock('blue', 2, 1, DIR_MAP.down));
+                add(20, () => spawnBlock('blue', 3, 1, DIR_MAP.up));
+                add(21, () => spawnChain('blue', 3, 2, 2, 0, DIR_MAP.down, 5));
+
+                add(24, () => spawnWall(2, 2, 'full', 3));
+                add(25, () => spawnBlock('red', 1, 1, DIR_MAP.down));
+                add(26, () => spawnBlock('red', 0, 1, DIR_MAP.up));
+                add(27, () => spawnChain('red', 0, 2, 1, 0, DIR_MAP.down, 5));
+
+                add(30, () => { spawnBomb(1, 1); spawnBomb(2, 1); spawnBlock('red', 0, 1, DIR_MAP.down); spawnBlock('blue', 3, 1, DIR_MAP.down); });
+                add(32, () => { spawnBlock('red', 0, 2, DIR_MAP.up); spawnBlock('blue', 3, 2, DIR_MAP.up); });
+                add(34, () => { spawnBomb(0, 0); spawnBomb(3, 0); spawnBlock('red', 1, 1, DIR_MAP.down); spawnBlock('blue', 2, 1, DIR_MAP.down); });
+                add(36, () => { spawnChain('red', 1, 0, 0, 2, DIR_MAP.up, 4); spawnChain('blue', 2, 0, 3, 2, DIR_MAP.up, 4); });
+
+                add(40, () => spawnWall(0, 4, 'crouch', 4));
+                add(41, () => spawnBlock('red', 1, 0, DIR_MAP.left));
+                add(42, () => spawnBlock('blue', 2, 0, DIR_MAP.right));
+                add(43, () => { spawnBlock('red', 0, 0, DIR_MAP.any); spawnBlock('blue', 3, 0, DIR_MAP.any); });
+
+                for (let b = 46; b <= 58; b += 2) {
+                    const isEven = (b / 2) % 2 === 0;
+                    add(b, () => {
+                        spawnBlock('red', isEven ? 1 : 0, isEven ? 0 : 1, isEven ? DIR_MAP.down : DIR_MAP.up);
+                        spawnBlock('blue', isEven ? 2 : 3, isEven ? 1 : 0, isEven ? DIR_MAP.up : DIR_MAP.down);
+                    });
+                }
+                add(60, () => {
+                    spawnBlock('red', 0, 2, DIR_MAP.down);
+                    spawnBlock('blue', 3, 2, DIR_MAP.down);
+                    spawnArc('red', 0, 2, 1, 0, 3, DIR_MAP.down);
+                    spawnArc('blue', 3, 2, 2, 0, 3, DIR_MAP.down);
+                });
+                add(63, () => {
+                    spawnBlock('red', 1, 0, DIR_MAP.up);
+                    spawnBlock('blue', 2, 0, DIR_MAP.up);
+                });
+
+                const dropPatterns = [
+                    () => { spawnBlock('red', 1, 0, DIR_MAP.down); spawnBlock('blue', 2, 2, DIR_MAP.up); },
+                    () => { spawnBlock('red', 1, 2, DIR_MAP.up); spawnBlock('blue', 2, 0, DIR_MAP.down); },
+                    () => { spawnChain('red', 0, 1, 1, 0, DIR_MAP.down, 4); spawnBlock('blue', 3, 1, DIR_MAP.up); },
+                    () => { spawnBlock('red', 0, 1, DIR_MAP.up); spawnChain('blue', 3, 1, 2, 0, DIR_MAP.down, 4); },
+                    () => { spawnBomb(1, 2); spawnBomb(2, 2); spawnBlock('red', 0, 0, DIR_MAP.left); spawnBlock('blue', 3, 0, DIR_MAP.right); },
+                    () => { spawnBlock('red', 2, 1, DIR_MAP.right); spawnBlock('blue', 1, 1, DIR_MAP.left); },
+                    () => { spawnBlock('red', 0, 2, DIR_MAP.down); spawnBlock('blue', 3, 2, DIR_MAP.down); },
+                    () => { spawnWall(1, 2, 'full', 2); spawnBlock('red', 0, 1, DIR_MAP.up); spawnBlock('blue', 3, 1, DIR_MAP.up); }
+                ];
+
+                let patIdx = 0;
+                for (let b = 66; b <= 116; b += 2) {
+                    const fn = dropPatterns[patIdx % dropPatterns.length];
+                    add(b, fn);
+                    patIdx++;
+                }
+
+                add(120, () => { spawnChain('red', 0, 2, 1, 0, DIR_MAP.down, 6); spawnChain('blue', 3, 2, 2, 0, DIR_MAP.down, 6); });
+                add(124, () => { spawnBlock('red', 1, 0, DIR_MAP.up); spawnBlock('blue', 2, 0, DIR_MAP.up); });
+                add(128, () => { spawnBlock('red', 0, 1, DIR_MAP.any); spawnBlock('blue', 3, 1, DIR_MAP.any); });
+            }
+
+            // Adjust density for Normal or Expert+
+            if (state.difficulty === 'normal') {
+                for (let i = scheduledEvents.length - 1; i >= 0; i--) {
+                    if (i % 3 === 1) scheduledEvents.splice(i, 1);
+                }
+            } else if (state.difficulty === 'expert') {
+                const extras = [];
+                const maxBeat = state.selectedTrack === 2 ? 496 : 124;
+                scheduledEvents.forEach((ev, idx) => {
+                    if (idx % 2 === 0 && ev.beat < maxBeat) {
+                        extras.push({
+                            beat: ev.beat + 1,
+                            fn: () => spawnBlock(idx % 4 === 0 ? 'red' : 'blue', idx % 4, (idx + 1) % 3, DIR_MAP.any),
+                            triggered: false
+                        });
+                    }
+                });
+                scheduledEvents.push(...extras);
+                scheduledEvents.sort((a, b) => a.beat - b.beat);
+            }
+        }
+
+        // =========================================================================
+        // 8. SLICE EFFECTS, PARTICLES & FLOATING 3D SCORE POPUPS
+        // =========================================================================
+        function spawnSliceHalves(pos, colorHex, swingVec) {
+            for (let side of [-1, 1]) {
+                const halfGeo = new THREE.BoxGeometry(0.4, 0.2, 0.4);
+                const halfMat = new THREE.MeshStandardMaterial({
+                    color: colorHex,
+                    emissive: colorHex,
+                    emissiveIntensity: 0.45
+                });
+                const half = new THREE.Mesh(halfGeo, halfMat);
+                half.position.copy(pos);
+                half.position.y += side * 0.11;
+                scene.add(half);
+
+                const perp = new THREE.Vector3(-swingVec.y, swingVec.x, 0).normalize();
+                particles.push({
+                    mesh: half,
+                    vel: new THREE.Vector3(
+                        perp.x * side * 2.2 + (Math.random() - 0.5),
+                        perp.y * side * 2.2 + 1.5,
+                        1.5
+                    ),
+                    rotVel: new THREE.Vector3(Math.random() * 8, Math.random() * 8, side * 6),
+                    life: 0.55
+                });
+            }
+
+            // Neon sparks
+            for (let i = 0; i < 10; i++) {
+                const spark = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.05, 0.05, 0.05),
+                    new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xffffff : colorHex })
+                );
+                spark.position.copy(pos);
+                scene.add(spark);
+                particles.push({
+                    mesh: spark,
+                    vel: new THREE.Vector3(
+                        (Math.random() - 0.5) * 6,
+                        (Math.random() - 0.5) * 6 + 1,
+                        (Math.random() - 0.5) * 4
+                    ),
+                    rotVel: new THREE.Vector3(5, 5, 5),
+                    life: 0.4
+                });
+            }
+        }
+
+        function spawnScorePopup(pos, text, colorHex) {
+            const pCanvas = document.createElement('canvas');
+            pCanvas.width = 256;
+            pCanvas.height = 128;
+            const ctx = pCanvas.getContext('2d');
+            ctx.fillStyle = colorHex;
+            ctx.font = '900 58px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(text, 128, 78);
+
+            const tex = new THREE.CanvasTexture(pCanvas);
+            const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+            sprite.position.copy(pos);
+            sprite.position.y += 0.25;
+            sprite.scale.set(0.85, 0.42, 1);
+            scene.add(sprite);
+
+            floatingPopups.push({ sprite, life: 0.65 });
+        }
+
+        // =========================================================================
+        // 9. COLLISION DETECTION & CUT FORMULA (100° / 50° / CENTER)
+        // =========================================================================
+        function computePreSwingAngleDeg(saber) {
+            if (saber.angleHistory.length < 2) return 110; // generous default on quick flick
+            let totalDeg = 0;
+            for (let i = 1; i < saber.angleHistory.length; i++) {
+                totalDeg += THREE.MathUtils.radToDeg(
+                    saber.angleHistory[i - 1].dir.angleTo(saber.angleHistory[i].dir)
+                );
+            }
+            return totalDeg;
+        }
+
+        function closestPointOnSegment(p, a, b) {
+            const ab = new THREE.Vector3().subVectors(b, a);
+            const lenSq = ab.lengthSq();
+            if (lenSq === 0) return a.clone();
+            const t = THREE.MathUtils.clamp(new THREE.Vector3().subVectors(p, a).dot(ab) / lenSq, 0, 1);
+            return a.clone().addScaledVector(ab, t);
+        }
+
+        function checkCollisions(dt) {
+            const sabers = [
+                { color: 'red', saber: redSaber },
+                { color: 'blue', saber: blueSaber }
+            ];
+
+            // Compute blade line segments (hilt -> tip)
+            const bladeSegments = sabers.map(({ color, saber }) => {
+                const hilt = new THREE.Vector3();
+                saber.group.getWorldPosition(hilt);
+                return {
+                    color,
+                    saber,
+                    hilt,
+                    tip: saber.currTipPos.clone()
+                };
+            });
+
+            // Head position for walls
+            const headPos = new THREE.Vector3();
+            camera.getWorldPosition(headPos);
+
+            for (let i = activeObjects.length - 1; i >= 0; i--) {
+                const obj = activeObjects[i];
+
+                // 1. WALL COLLISION (Head inside wall volume)
+                if (obj.type === 'wall') {
+                    const wz = obj.mesh.position.z;
+                    const halfD = obj.depth / 2;
+                    const halfW = obj.width / 2;
+                    const halfH = obj.height / 2;
+                    const wx = obj.mesh.position.x;
+                    const wy = obj.mesh.position.y;
+
+                    if (
+                        Math.abs(headPos.z - wz) < halfD &&
+                        Math.abs(headPos.x - wx) < halfW &&
+                        Math.abs(headPos.y - wy) < halfH
+                    ) {
+                        obj.damageCooldown -= dt;
+                        if (obj.damageCooldown <= 0) {
+                            obj.damageCooldown = 0.25;
+                            state.combo = 0;
+                            state.multiplier = 1;
+                            state.health = Math.max(0, state.health - 12);
+                            state.cameraShake = 0.14;
+                            playMissSFX();
+                            updateHUD();
+                            updateVRHud('WALL HIT! Dodge or Crouch!');
+                            if (state.health <= 0) {
+                                endGame(false);
+                                return;
+                            }
+                        }
+                    }
+                    continue;
+                }
+
+                if (obj.type === 'arc' || obj.hit) continue;
+
+                const objPos = obj.mesh.position;
+
+                // 2. BOMB COLLISION (Either saber touches bomb)
+                if (obj.type === 'bomb') {
+                    for (const b of bladeSegments) {
+                        const closest = closestPointOnSegment(objPos, b.hilt, b.tip);
+                        if (closest.distanceTo(objPos) < 0.26) {
+                            obj.hit = true;
+                            scene.remove(obj.mesh);
+                            activeObjects.splice(i, 1);
+
+                            state.combo = 0;
+                            state.multiplier = 1;
+                            state.health = Math.max(0, state.health - 20);
+                            state.cameraShake = 0.22;
+                            playBombSFX();
+                            spawnScorePopup(objPos, 'BOMB!', '#ff1744');
+                            updateHUD();
+                            updateVRHud('BOMB HIT! -20 Energy');
+
+                            if (state.health <= 0) {
+                                endGame(false);
+                                return;
+                            }
+                            break;
+                        }
+                    }
+                    continue;
+                }
+
+                // 3. BLOCK & CHAIN COLLISION
+                if (obj.type === 'block' || obj.type === 'chain') {
+                    for (const b of bladeSegments) {
+                        const closest = closestPointOnSegment(objPos, b.hilt, b.tip);
+                        const distToCenter = closest.distanceTo(objPos);
+                        const hitRadius = obj.type === 'chain' ? 0.34 : 0.38;
+
+                        if (distToCenter < hitRadius) {
+                            // Check saber color match
+                            if (b.color !== obj.color) {
+                                obj.hit = true;
+                                scene.remove(obj.mesh);
+                                activeObjects.splice(i, 1);
+
+                                state.combo = 0;
+                                state.multiplier = 1;
+                                state.health = Math.max(0, state.health - 10);
+                                playMissSFX();
+                                spawnScorePopup(objPos, 'WRONG COLOR', '#ff5252');
+                                updateHUD();
+                                updateVRHud('Wrong Saber Color!');
+                                if (state.health <= 0) {
+                                    endGame(false);
+                                    return;
+                                }
+                                break;
+                            }
+
+                            // Check directional cut if directional block
+                            if (obj.type === 'block' && !obj.dirObj.isDot) {
+                                const vel2D = new THREE.Vector2(b.saber.velocity.x, b.saber.velocity.y);
+                                if (vel2D.length() > 0.35) {
+                                    vel2D.normalize();
+                                    const alignment = vel2D.dot(obj.dirObj.vec);
+                                    if (alignment < -0.35) {
+                                        obj.hit = true;
+                                        scene.remove(obj.mesh);
+                                        activeObjects.splice(i, 1);
+
+                                        state.combo = 0;
+                                        state.multiplier = 1;
+                                        state.health = Math.max(0, state.health - 10);
+                                        playMissSFX();
+                                        spawnScorePopup(objPos, 'BAD CUT', '#ffab40');
+                                        updateHUD();
+                                        updateVRHud('Bad Cut Direction!');
+                                        if (state.health <= 0) {
+                                            endGame(false);
+                                            return;
+                                        }
+                                        break;
+                                    }
+                                }
+                            }
+
+                            // VALID SLICE! Calculate Exact Formula:
+                            // 100° Pre-Swing (70 pts) + 50° Follow-Through (30 pts) + Center Accuracy (15 pts) = 115 max
+                            obj.hit = true;
+                            scene.remove(obj.mesh);
+                            activeObjects.splice(i, 1);
+
+                            state.combo++;
+                            state.maxCombo = Math.max(state.maxCombo, state.combo);
+                            state.blocksHit++;
+                            state.multiplier = state.combo >= 14 ? 8 : state.combo >= 6 ? 4 : state.combo >= 2 ? 2 : 1;
+                            state.health = Math.min(100, state.health + 3);
+
+                            if (obj.type === 'chain') {
+                                const pts = 45;
+                                state.score += pts * state.multiplier;
+                                playSlashSFX(0.85);
+                                spawnSliceHalves(objPos, b.saber.colorHex, b.saber.velocity);
+                                spawnScorePopup(objPos, `+${pts}`, '#69f0ae');
+                                updateHUD();
+                            } else {
+                                // 1) Pre-swing: 100° threshold -> up to 70 pts (anything >= 100° clamps to 70)
+                                const preDeg = computePreSwingAngleDeg(b.saber);
+                                const clampedPreDeg = Math.min(100, preDeg);
+                                const prePts = Math.round((clampedPreDeg / 100) * 70);
+
+                                // 2) Center accuracy: closer to block center -> up to 15 pts
+                                const centerRatio = THREE.MathUtils.clamp(1 - distToCenter / hitRadius, 0, 1);
+                                const centerPts = Math.round(centerRatio * 15);
+
+                                // 3) Initial immediate points (pre + center), plus live 50° follow-through tracker (up to 30 pts)
+                                const immediatePts = prePts + centerPts;
+                                state.score += immediatePts * state.multiplier;
+
+                                b.saber.activeFollowThroughs.push({
+                                    lastDir: b.saber.currDir.clone(),
+                                    accumulatedDeg: 0,
+                                    awardedPts: 0,
+                                    prePts,
+                                    centerPts,
+                                    elapsed: 0
+                                });
+
+                                const quality = (prePts + centerPts + 25) / 115;
+                                playSlashSFX(quality);
+                                spawnSliceHalves(objPos, b.saber.colorHex, b.saber.velocity);
+                                spawnScorePopup(objPos, `${immediatePts}+`, prePts >= 65 ? '#00e5ff' : '#ffffff');
+
+                                const infoStr = `Pre: ${prePts}/70 (${Math.round(preDeg)}°) | Center: ${centerPts}/15 | Follow: +30 (50°)`;
+                                document.getElementById('hud-cut-info').textContent = infoStr;
+                                updateHUD();
+                                updateVRHud(infoStr);
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        // =========================================================================
+        // 10. HUD, RANKING & LEVEL LIFECYCLE
+        // =========================================================================
+        function computeRank() {
+            if (state.maxPossibleScore <= 0) return 'SS';
+            const ratio = state.score / state.maxPossibleScore;
+            if (ratio >= 0.9) return 'SS';
+            if (ratio >= 0.8) return 'S';
+            if (ratio >= 0.65) return 'A';
+            if (ratio >= 0.5) return 'B';
+            return 'C';
+        }
+
+        function updateHUD() {
+            document.getElementById('hud-score').textContent = state.score.toLocaleString();
+            document.getElementById('hud-combo').textContent = state.combo;
+            document.getElementById('hud-mult').textContent = `${state.multiplier}x`;
+            document.getElementById('hud-rank').textContent = computeRank();
+            document.getElementById('hud-energy-bar').style.width = `${Math.max(0, state.health)}%`;
+
+            const pct = Math.min(100, (state.songElapsed / state.songDuration) * 100);
+            document.getElementById('hud-progress-bar').style.width = `${pct}%`;
+        }
+
+        function clearArenaObjects() {
+            for (const obj of activeObjects) {
+                scene.remove(obj.mesh);
+            }
+            activeObjects.length = 0;
+
+            for (const p of particles) {
+                scene.remove(p.mesh);
+            }
+            particles.length = 0;
+
+            for (const fp of floatingPopups) {
+                scene.remove(fp.sprite);
+            }
+            floatingPopups.length = 0;
+        }
+
+        function startGame() {
+            clearArenaObjects();
+            state.isPlaying = true;
+            state.score = 0;
+            state.maxPossibleScore = 0;
+            state.combo = 0;
+            state.maxCombo = 0;
+            state.multiplier = 1;
+            state.health = 100;
+            state.blocksHit = 0;
+            state.blocksTotal = 0;
+            state.songElapsed = 0;
+
+            buildLevelBeatmap();
+
+            document.getElementById('menu-overlay').classList.add('hidden');
+            document.getElementById('gameover-overlay').classList.add('hidden');
+            if (!state.isVR) {
+                document.getElementById('hud').classList.remove('hidden');
+                document.getElementById('controls-hint').classList.remove('hidden');
+            }
+
+            updateHUD();
+            updateVRHud('GET READY!');
+
+            if (state.selectedTrack === 2) {
+                stopMusic();
+                songAudio.currentTime = 0;
+                songAudio.play().catch(() => {
+                    startMusic(state.bpm);
+                });
+            } else {
+                songAudio.pause();
+                startMusic(state.bpm);
+            }
+        }
+
+        function endGame(cleared) {
+            state.isPlaying = false;
+            stopMusic();
+            songAudio.pause();
+            clearArenaObjects();
+
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('controls-hint').classList.add('hidden');
+
+            const badge = document.getElementById('end-badge');
+            const title = document.getElementById('end-title');
+            if (cleared) {
+                badge.textContent = 'Stage Cleared!';
+                badge.className = 'inline-block px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold tracking-widest uppercase mb-2';
+                title.textContent = 'TRACK COMPLETE';
+            } else {
+                badge.textContent = 'Energy Depleted';
+                badge.className = 'inline-block px-3 py-1 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-bold tracking-widest uppercase mb-2';
+                title.textContent = 'STAGE FAILED';
+            }
+
+            const acc = state.blocksTotal > 0 ? Math.round((state.blocksHit / state.blocksTotal) * 100) : 100;
+            document.getElementById('end-score').textContent = state.score.toLocaleString();
+            document.getElementById('end-rank').textContent = computeRank();
+            document.getElementById('end-combo').textContent = state.maxCombo;
+            document.getElementById('end-acc').textContent = `${acc}%`;
+
+            document.getElementById('gameover-overlay').classList.remove('hidden');
+            updateVRHud(cleared ? `CLEARED! Score: ${state.score.toLocaleString()}` : 'FAILED! Pull trigger to retry');
+        }
+
+        // =========================================================================
+        // 11. MAIN SIMULATION & RENDER LOOP
+        // =========================================================================
+        function updateGame(dt, nowSec) {
+            if (!state.isPlaying) return;
+
+            // Lock song clock directly to the HTML5 MP3 audio when playing Track 2
+            if (state.selectedTrack === 2 && !songAudio.paused && !isNaN(songAudio.currentTime)) {
+                state.songElapsed = songAudio.currentTime;
+                if (songAudio.ended || state.songElapsed >= state.songDuration) {
+                    endGame(true);
+                    return;
+                }
+            } else {
+                state.songElapsed += dt;
+                if (state.songElapsed >= state.songDuration) {
+                    endGame(true);
+                    return;
+                }
+            }
+
+            // Trigger choreographed beatmap events ahead of time so they arrive on beat
+            const travelDist = 44.2; // from z=-42 to z=2.2
+            const noteSpeed = getNoteSpeed();
+            const lookaheadSec = travelDist / noteSpeed;
+            const currentBeat = ((state.songElapsed + lookaheadSec) * state.bpm) / 60;
+
+            for (const ev of scheduledEvents) {
+                if (!ev.triggered && currentBeat >= ev.beat) {
+                    ev.triggered = true;
+                    ev.fn();
+                }
+            }
+
+            // Move incoming objects toward player
+            for (let i = activeObjects.length - 1; i >= 0; i--) {
+                const obj = activeObjects[i];
+                obj.mesh.position.z += noteSpeed * dt;
+
+                if (obj.type === 'bomb') {
+                    obj.mesh.rotation.x += dt * 2.2;
+                    obj.mesh.rotation.y += dt * 3.1;
+                }
+
+                // Despawn past player
+                const tailZ = obj.type === 'wall' || obj.type === 'arc' ? obj.mesh.position.z - obj.depth / 2 : obj.mesh.position.z;
+                if (tailZ > 3.6) {
+                    if ((obj.type === 'block' || obj.type === 'chain') && !obj.hit) {
+                        state.combo = 0;
+                        state.multiplier = 1;
+                        state.health = Math.max(0, state.health - (obj.type === 'block' ? 8 : 3));
+                        playMissSFX();
+                        updateHUD();
+                        if (state.health <= 0) {
+                            endGame(false);
+                            return;
+                        }
+                    }
+                    scene.remove(obj.mesh);
+                    activeObjects.splice(i, 1);
+                }
+            }
+
+            checkCollisions(dt);
+            updateHUD();
+        }
+
+        function updateVisualEffects(dt) {
+            // Scroll tunnel arches
+            const archSpeed = state.isPlaying ? getNoteSpeed() * 0.65 : 6;
+            for (const arch of arches) {
+                arch.position.z += archSpeed * dt;
+                if (arch.position.z > 4) {
+                    arch.position.z -= 50;
+                }
+            }
+
+            // Update slice halves & spark particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.life -= dt;
+                if (p.life <= 0) {
+                    scene.remove(p.mesh);
+                    particles.splice(i, 1);
+                    continue;
+                }
+                p.vel.y -= 9.8 * dt;
+                p.mesh.position.addScaledVector(p.vel, dt);
+                p.mesh.rotation.x += p.rotVel.x * dt;
+                p.mesh.rotation.y += p.rotVel.y * dt;
+                p.mesh.rotation.z += p.rotVel.z * dt;
+            }
+
+            // Update floating score popups
+            for (let i = floatingPopups.length - 1; i >= 0; i--) {
+                const fp = floatingPopups[i];
+                fp.life -= dt;
+                if (fp.life <= 0) {
+                    scene.remove(fp.sprite);
+                    floatingPopups.splice(i, 1);
+                    continue;
+                }
+                fp.sprite.position.y += 0.9 * dt;
+                fp.sprite.material.opacity = Math.min(1, fp.life * 2);
+            }
+        }
+
+        let lastTime = performance.now();
+        function animate(now) {
+            const dt = Math.min(0.05, (now - lastTime) / 1000);
+            lastTime = now;
+            const nowSec = now / 1000;
+
+            updateSabers(dt, nowSec);
+            updateGame(dt, nowSec);
+            updateVisualEffects(dt);
+
+            renderer.render(scene, camera);
+        }
+
+        // =========================================================================
+        // 12. UI EVENT LISTENERS & WEBXR SETUP
+        // =========================================================================
+        const track1Btn = document.getElementById('track-1-btn');
+        const track2Btn = document.getElementById('track-2-btn');
+        const customAudioBar = document.getElementById('custom-audio-bar');
+
+        function selectTrack(trackNum) {
+            state.selectedTrack = trackNum;
+            if (trackNum === 1) {
+                track1Btn.classList.add('active', 'border-2', 'border-cyan-400', 'bg-cyan-500/20');
+                track1Btn.classList.remove('border', 'border-slate-700', 'bg-slate-900/80');
+                track2Btn.classList.remove('active', 'border-2', 'border-pink-400', 'bg-pink-500/20');
+                track2Btn.classList.add('border', 'border-slate-700', 'bg-slate-900/80');
+                customAudioBar.classList.add('hidden');
+            } else {
+                track2Btn.classList.add('active', 'border-2', 'border-pink-400', 'bg-pink-500/20');
+                track2Btn.classList.remove('border', 'border-slate-700', 'bg-slate-900/80');
+                track1Btn.classList.remove('active', 'border-2', 'border-cyan-400', 'bg-cyan-500/20');
+                track1Btn.classList.add('border', 'border-slate-700', 'bg-slate-900/80');
+                customAudioBar.classList.remove('hidden');
+            }
+        }
+
+        track1Btn.addEventListener('click', () => selectTrack(1));
+        track2Btn.addEventListener('click', () => selectTrack(2));
+
+        document.getElementById('audio-file-input').addEventListener('change', (e) => {
+            const file = e.target.files?.[0];
+            if (file) {
+                const objUrl = URL.createObjectURL(file);
+                state.customAudioUrl = objUrl;
+                songAudio.src = objUrl;
+                document.getElementById('audio-file-label').textContent = `Loaded: ${file.name}`;
+                document.getElementById('track-2-status').textContent = 'Custom MP3 Ready!';
+            }
+        });
+
+        // Difficulty buttons
+        document.querySelectorAll('.diff-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.diff-btn').forEach((b) => {
+                    b.classList.remove('active', 'border-2', 'border-cyan-400', 'bg-cyan-500/20', 'text-white');
+                    b.classList.add('border', 'border-slate-700', 'bg-slate-900/80', 'text-slate-300');
+                });
+                btn.classList.add('active', 'border-2', 'border-cyan-400', 'bg-cyan-500/20', 'text-white');
+                btn.classList.remove('border', 'border-slate-700', 'bg-slate-900/80', 'text-slate-300');
+
+                if (btn.id === 'diff-normal') state.difficulty = 'normal';
+                else if (btn.id === 'diff-expert') state.difficulty = 'expert';
+                else state.difficulty = 'hard';
+            });
+        });
+
+        document.getElementById('play-desktop-btn').addEventListener('click', () => {
+            ensureAudioCtx();
+            startGame();
+        });
+
+        document.getElementById('quit-btn').addEventListener('click', () => {
+            state.isPlaying = false;
+            stopMusic();
+            songAudio.pause();
+            clearArenaObjects();
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('controls-hint').classList.add('hidden');
+            document.getElementById('menu-overlay').classList.remove('hidden');
+        });
+
+        document.getElementById('restart-btn').addEventListener('click', () => {
+            document.getElementById('gameover-overlay').classList.add('hidden');
+            document.getElementById('menu-overlay').classList.remove('hidden');
+        });
+
+        // Check WebXR Meta Quest 3S Support
+        const vrBtn = document.getElementById('enter-vr-btn');
+        const vrStatus = document.getElementById('vr-status');
+
+        if ('xr' in navigator) {
+            navigator.xr.isSessionSupported('immersive-vr').then((supported) => {
+                if (supported) {
+                    vrStatus.textContent = 'Meta Quest / WebXR Headset Detected!';
+                    vrStatus.classList.replace('text-slate-400', 'text-emerald-400');
+                } else {
+                    vrStatus.textContent = 'No VR headset detected (Desktop / Touch mode ready)';
+                }
+            }).catch(() => {
+                vrStatus.textContent = 'WebXR available on Meta Quest Browser';
+            });
+        } else {
+            vrStatus.textContent = 'Open in Meta Quest Browser for 6DOF VR';
+        }
+
+        vrBtn.addEventListener('click', async () => {
+            ensureAudioCtx();
+            if (!('xr' in navigator)) {
+                startGame();
+                return;
+            }
+            try {
+                const session = await navigator.xr.requestSession('immersive-vr', {
+                    optionalFeatures: ['local-floor', 'bounded-floor']
+                });
+                renderer.xr.setSession(session);
+                state.isVR = true;
+
+                // Allow trigger press in VR to restart if stage ended
+                controller0.addEventListener('selectstart', () => {
+                    if (!state.isPlaying) startGame();
+                });
+                controller1.addEventListener('selectstart', () => {
+                    if (!state.isPlaying) startGame();
+                });
+
+                session.addEventListener('end', () => {
+                    state.isVR = false;
+                    state.isPlaying = false;
+                    stopMusic();
+                    songAudio.pause();
+                    document.getElementById('menu-overlay').classList.remove('hidden');
+                });
+
+                startGame();
+            } catch (err) {
+                vrStatus.textContent = 'VR Session unavailable — launching Desktop mode';
+                startGame();
+            }
+        });
+
+        window.addEventListener('resize', () => {
+            if (!renderer.xr.isPresenting) {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+        });
+
+        window.onload = function () {
+            renderer.setAnimationLoop(animate);
+        };
+    </script>
+</body>
+</html>
