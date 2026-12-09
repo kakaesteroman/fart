@@ -20,6 +20,7 @@ button{background:#ffb830;color:#17352b;font-weight:700}
 <div id="msg">Click Play, then use your mouse to look around.</div>
 <label>Mode <select id="mode"><option value="inf">Infection</option><option value="cas">Casual</option></select></label>
 <label>Bots <select id="count"><option>3</option><option selected>5</option><option>8</option><option>12</option></select></label>
+<label>Speed <select id="spd"><option value="0">Normal</option><option value="1">Fast</option></select></label>
 <label>Difficulty <select id="diff"><option value="0">Easy</option><option value="1" selected>Normal</option><option value="2">Hard</option><option value="3">Expert</option><option value="4">Expert+</option></select></label>
 <div>You: <input id="name" maxlength="12" placeholder="Your name" aria-label="Your name"> <input id="color" type="color" value="#ff8833" aria-label="Your color"></div>
 <button id="play">Play</button>
@@ -70,7 +71,7 @@ board();
 let me,bots=[],on=false,time=0,mode,lvl,yaw=0,pitch=0;const keys={};
 const actor=()=>({p:new THREE.Vector3(),vy:0,ground:false,wall:false,it:false,cool:0,think:0,dir:new THREE.Vector3(),jump:false});
 function start(){
- bots.forEach(b=>S.remove(b.m));bots=[];mode=$('mode').value;lvl=+$('diff').value;time=0;caught=null;board();document.activeElement.blur();
+ bots.forEach(b=>S.remove(b.m));bots=[];mode=$('mode').value;if(typeof CFG!=='undefined')Object.assign(CFG,$('spd').value=='1'?{history:5,maxJump:11.5,mult:1.7}:{history:8,maxJump:8,mult:1.35});lvl=+$('diff').value;time=0;caught=null;board();document.activeElement.blur();
  me=actor();me.p.set(-25.5,0,0);yaw=-Math.PI/2;pitch=0;
  for(let i=0;i<+$('count').value;i++){
   const b=actor(),a=i*2.4;b.p.set(Math.cos(a)*14,0,Math.sin(a)*14-5);
@@ -254,6 +255,7 @@ $('vrb').onclick=async()=>{
  if(!navigator.xr){$('msg').textContent='VR is not available here. Open this page in the Quest browser over https.';return}
  try{
   const session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
+  session.addEventListener('visibilitychange',()=>{if(session.visibilityState!=='visible'&&on)paused=true});
   session.addEventListener('end',()=>{on=false;S.add(C);$('menu').hidden=false});
   lift.add(C);C.position.set(0,0,0);C.rotation.set(0,0,0);
   await R.xr.setSession(session);spawnVR();
@@ -271,11 +273,11 @@ function vrUI(){
   const low=pressed(4),high=pressed(5);
   if(h.side=='left'){if(low)paused=!paused;if(high&&paused)cycle('mode')}
   else if(paused){if(low){spawnVR()}if(high)cycle('diff')}
-  if(pressed(3)&&paused)cycle('count');
+  if(pressed(3)&&paused)cycle(h.side=='left'?'count':'spd');
   h.mat.color.set(me&&me.it?'#e8452c':$('color').value);
  }
- const g=hc.getContext('2d');g.clearRect(0,0,512,256);g.fillStyle='#000a';g.fillRect(0,0,512,paused?256:44);g.fillStyle='#fff';g.font='22px sans-serif';
- const lines=paused?['Paused (X to resume)','Y: mode = '+label('mode'),'B: difficulty = '+label('diff'),'Stick click: bots = '+label('count'),'A: start new round']:[on?$('hud').textContent:$('msg').textContent];
+ const g=hc.getContext('2d');g.clearRect(0,0,512,256);g.fillStyle='#000a';g.fillRect(0,0,512,paused?290:44);g.fillStyle='#fff';g.font='22px sans-serif';
+ const lines=paused?['Paused (X to resume)','Y: mode = '+label('mode'),'B: difficulty = '+label('diff'),'Left stick click: bots = '+label('count'),'Right stick click: speed = '+label('spd'),'A: start new round']:[on?$('hud').textContent:$('msg').textContent];
  lines.forEach((t,i)=>g.fillText(t,12,30+i*44));ht.needsUpdate=true;
  panel.position.set(0,paused?-.1:-.18,-1.1);
 }
