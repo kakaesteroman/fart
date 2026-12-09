@@ -116,12 +116,16 @@ function buildNav(){
   if(a.hi<=14)a.adj.push({to:0,cost:1+a.hi*.25,via:-1});
   if(a.hi<=1.6)N[0].adj.push({to:i,cost:2,via:-1});
   for(let j=1;j<N.length;j++){if(i==j)continue;const b=N[j],g=gap(a,b),dh=b.hi-a.hi;
-   if(g<=3.4&&dh<=1.6&&dh>=-9&&b.hi-b.lo<.9||g<=3.4&&dh<=1.6&&dh>=-9&&b.hi<=1.6)a.adj.push({to:j,cost:g+Math.abs(dh)*.7+1,via:-1})}
+   if(g<=3.4&&dh<=1.6&&dh>=-9)a.adj.push({to:j,cost:g+Math.abs(dh)*.7+1,via:-1})}
  }
  for(const c of clim){const C=N[c],near=[];
   for(let j=1;j<N.length;j++)if(j!=c&&gap(C,N[j])<=.35&&N[j].hi<=C.hi+.6&&N[j].hi>1.6&&N[j].hi-N[j].lo<.9)near.push(j);
   for(const j of near){N[0].adj.push({to:j,cost:N[j].hi*1.2+2,via:c});
    for(const i of near)if(N[i].hi<N[j].hi-1)N[i].adj.push({to:j,cost:(N[j].hi-N[i].hi)*1.2+1,via:c})}
+ }
+ for(let i=0;i<N.length;i++)for(let j=1;j<N.length;j++){
+  const B=N[j];if(i==j||B.hi-B.lo<.9||B.hi>17.5)continue;const A=N[i];
+  if((i?gap(A,B):0)<=.35&&B.hi>A.hi+1.6&&B.lo<=A.hi+.5)A.adj.push({to:j,cost:(B.hi-A.hi)*1.2+1,via:j});
  }
  NAV.n=N;
 }
@@ -334,7 +338,7 @@ function vrMove(dt){
   const cur=handPos(h),move=cur.clone().sub(h.last);move.y-=2*9.8*dt*dt;
   const end=slideCast(h.last,CFG.hand,move,CFG.slide);
   const sl=!!end&&HS;
-  if(end){if(sl)push.add(end.clone().sub(cur).projectOnVector(HN));else{push.add((h.was?h.last.clone():end).sub(cur));touching++}}
+  if(end){if(sl)push.add(end.clone().sub(cur).projectOnVector(HN).clampLength(0,.02));else{push.add((h.was?h.last.clone():end).sub(cur));touching++}}
   if((end&&!sl)||h.was)active++;
   h.now=!!end&&!sl;
  }
