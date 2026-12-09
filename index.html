@@ -235,13 +235,13 @@ function think(b){
 function step(dt){
  time+=dt;
  me.dir.set((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0)).normalize().applyAxisAngle(new THREE.Vector3(0,1,0),yaw);
- me.jump=!!keys.Space;if(R.xr.isPresenting)vrMove(dt);else move(me,dt,6);
+ me.jump=!!keys.Space;if(R.xr.isPresenting)vrMove(dt);else move(me,dt,me.it&&mode=='inf'?7:6);
  for(const q of pads)if(me.p.y<.5&&Math.hypot(me.p.x-q.x,me.p.z-q.z)<.5&&$('color').value!==q.c){$('color').value=q.c;board()}
  for(const b of bots){
   b.think-=dt;if(b.think<=0){think(b);b.think=[.7,.35,.12,.1,.08,.06][lvl]}
   b.jump=(b.wall&&(b.goalY===undefined||b.p.y<b.goalY))||(b.hop&&b.ground);if(b.jump)b.hop=false;
   const was=b.ground;
-  move(b,dt,[4,5.2,6.2,8,10,14][lvl]);
+  move(b,dt,[4,5.2,6.2,8,10,14][lvl]+(b.it&&mode=='inf'?1:0));
   if(was&&!b.ground&&b.p.y>1.5&&b.vy<=0&&!b.drop)b.vy=8;
   b.snd=(b.snd||0)-dt;
   if(b.snd<=0&&b.ground&&b.p.distanceTo(me.p)<22){footstep(6,surfaceAt(b.p),b.p.clone().setY(b.p.y+.3),b.it?1.5:.8);b.snd=.3+Math.random()*.08}
@@ -358,7 +358,7 @@ function vrMove(dt){
  lastRig.copy(rig.position);
  if(hands.some(h=>h.now)){
   const avg=hist.reduce((a,v)=>a.add(v),V()).divideScalar(CFG.history);
-  if(avg.length()>CFG.limit)vel.copy(avg.multiplyScalar(CFG.mult).clampLength(0,CFG.maxJump));
+  if(avg.length()>CFG.limit)vel.copy(avg.multiplyScalar(CFG.mult*(me.it?1.12:1)).clampLength(0,CFG.maxJump+(me.it?1:0)));
  }
  for(const h of hands){
   const cur=handPos(h);
