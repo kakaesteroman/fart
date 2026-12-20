@@ -378,6 +378,12 @@ function netEnsure(){
   if(typeof Photon==='undefined'){netMsg('Photon SDK did not load.');return null}
   const c=new Photon.LoadBalancing.LoadBalancingClient(Photon.ConnectionProtocol.Wss,'bf05de1f-fc8f-4d44-bb0a-9fb67cc2576c','1.0');
   c.onError=function(err){netMsg('Photon error: '+err);console.warn(err)};
+  c.onOperationResponse=function(errorCode,errorMsg,code,content){
+    if(errorCode){
+      netMsg('Photon error: '+(errorMsg||'')+' ('+errorCode+')');
+      if(code===227||code===226){NET.role='off';NET.ready=false;$('leaveBtn').hidden=true;netStat('offline');}
+    }
+  };
   c.onStateChange=function(state){
     const names={};names[Photon.LoadBalancing.LoadBalancingClient.State.JoinedLobby]='lobby';names[Photon.LoadBalancing.LoadBalancingClient.State.Joined]='in room';names[Photon.LoadBalancing.LoadBalancingClient.State.ConnectedToNameServer]='connecting';names[Photon.LoadBalancing.LoadBalancingClient.State.ConnectedToMaster]='connected';
     netStat(names[state]||String(state));
@@ -392,8 +398,8 @@ function netEnsure(){
     netMsg((isHost()?'Hosting':'Joined')+' room '+NET.code+'. '+(isHost()?'Pick settings and press Play.':'Waiting for host to start.'));
     ensureRemoteActors();board(time);
   };
-  c.onJoinRoomFailed=function(code,msg){netMsg('Join/create failed: '+msg+' ('+code+')'); if(isHost()&&code===32766){netMsg('Room already exists. Pick another code or Join it.')} }
-  c.onCreateRoomFailed=function(code,msg){netMsg('Create failed: '+msg+' ('+code+')');};
+  c.onJoinRoomFailed=function(code,msg){netMsg('Join failed: '+msg+' ('+code+'). You can still Play offline.'); NET.role='off';NET.ready=false;$('leaveBtn').hidden=true;netStat('offline');}
+  c.onCreateRoomFailed=function(code,msg){netMsg('Host failed: '+msg+' ('+code+'). Check App ID is a Photon Realtime app. You can still Play offline.'); NET.role='off';NET.ready=false;$('leaveBtn').hidden=true;netStat('offline');};
   c.onActorJoin=function(actor){ensureRemoteActors();netMsg('Player joined: '+actor.actorNr);if(isHost())netSendStart(true);board(time)};
   c.onActorLeave=function(actor){const r=NET.remotes.get(actor.actorNr);if(r){S.remove(r.a.m);NET.remotes.delete(actor.actorNr)}netMsg('Player left: '+actor.actorNr);board(time)};
   c.onEvent=function(code,content,actorNr){
