@@ -714,7 +714,7 @@ function vrTurn(dt){
 }
 function vrMove(dt){
  if(dt<=0)return;
- if(!lastHead){if(!C.position.y||++settle<20)return;EYE=0.75;lift.position.y=EYE-C.position.y;rig.position.y=0;lastHead=headPos();lastRig.copy(rig.position);hands.forEach(h=>h.last=handPos(h))}
+ if(!lastHead){if(!C.position.y||++settle<20)return;EYE=0.5;lift.position.y=EYE-C.position.y;rig.position.y=0;lastHead=headPos();lastRig.copy(rig.position);hands.forEach(h=>h.last=handPos(h))}
  vrTurn(dt);
  const push=V();let touching=0,active=0;
  for(const h of hands){
