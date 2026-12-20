@@ -88,11 +88,43 @@ solid(3,.5,.8,'#8a5a34',0,.5,-24);
 const cv=document.createElement('canvas');cv.width=512;cv.height=256;
 const tex=new THREE.CanvasTexture(cv);
 const sign=new THREE.Mesh(new THREE.PlaneGeometry(4,2),new THREE.MeshBasicMaterial({map:tex}));sign.position.set(0,2,-26.8);S.add(sign);
+let me,bots=[],on=false,time=0,mode,lvl,yaw=0,pitch=0;const keys={};
+const actor=()=>({p:new THREE.Vector3(),vy:0,ground:false,wall:false,it:false,cool:0,think:0,dir:new THREE.Vector3(),jump:false});
+const NET={client:null,role:'off',code:'',ready:false,actorNr:0,remotes:new Map(),lastSend:0,snap:null};
+const myName=()=>$('name').value.trim()||'Player';
+function netMsg(t){$('netmsg').textContent=t||''}
+function netStat(t){$('netstat').textContent=t}
+function roomCode(){return ($('room').value.trim()||'forest').slice(0,12)}
+function isHost(){return NET.role==='host'}
+function isNet(){return NET.role==='host'||NET.role==='guest'}
+function labelTex(text,color){
+  const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');
+  g.clearRect(0,0,256,64);g.font='bold 28px sans-serif';g.textAlign='center';g.textBaseline='middle';
+  g.lineWidth=6;g.strokeStyle='#0008';g.strokeText(text,128,32);g.fillStyle=color||'#fff6dc';g.fillText(text,128,32);
+  const t=new THREE.CanvasTexture(c);t.needsUpdate=true;return t;
+}
+function attachName(m,text,color){
+  const mat=new THREE.SpriteMaterial({map:labelTex(text,color),transparent:true,depthTest:false});
+  const s=new THREE.Sprite(mat);s.position.set(0,2.05,0);s.scale.set(1.8,.45,1);s.renderOrder=5;m.add(s);m.nameTag=s;return s;
+}
+function setNameTag(m,text,color){
+  if(!m.nameTag)attachName(m,text,color);else{m.nameTag.material.map.dispose();m.nameTag.material.map=labelTex(text,color);m.nameTag.material.map.needsUpdate=true}
+}
+function makePerson(color){
+  const m=new THREE.Group();
+  m.body=box(.8,.9,.6,color||'#a8713f',0,.55,0,m);box(.6,.5,.5,'#c89a6a',0,1.25,0,m);
+  [-.14,.14].forEach(x=>box(.1,.1,.05,'#111111',x,1.32,.26,m));
+  box(.4,.22,.12,'#e0b98a',0,1.14,.28,m);
+  for(const x of [-.38,.38])box(.16,.2,.1,'#8a5a34',x,1.35,0,m);
+  for(const x of [-.55,.55]){box(.2,.9,.2,'#8a5a34',x,.6,.05,m);box(.28,.18,.3,'#c89a6a',x,.14,.1,m)}
+  return m;
+}
 let best=0,caught=null;
 let roster=[];
 function board(t=0){const g=cv.getContext('2d');g.fillStyle='#1d5c3a';g.fillRect(0,0,512,256);g.fillStyle='#fff6dc';g.font='bold 24px sans-serif';g.fillText('Survival time (your best '+best.toFixed(0)+'s)',20,30);g.font='18px sans-serif';
- const list=allActors().length?allActors():roster;
- list.map((a)=>({st:a.it&&a.at===0,me:a===me,n:(a===me?(myName()+' (you)'):(a.name||'Bot'))+(a===me?'':(a.m&&a.m.nameTag&&a.name&&a.name.startsWith('Bot')?'':'')),s:a.at===undefined?t:a.at,it:a.it})).sort((x,y)=>y.s-x.s).forEach((r,i)=>{const x=i<8?20:270,y=62+(i%8)*25;g.fillStyle=r.me?'#ffd24a':r.it?'#ff8a75':'#fff6dc';g.fillText(r.n+': '+(r.st?'tagger':r.s.toFixed(0)+'s'),x,y)});
+ const meRef=(typeof me!=='undefined'?me:null);
+ const list=(typeof allActors==='function'&&allActors().length)?allActors():roster;
+ list.map((a)=>({st:a.it&&a.at===0,me:a===meRef,n:(a===meRef?(myName()+' (you)'):(a.name||'Bot')),s:a.at===undefined?t:a.at,it:a.it})).sort((x,y)=>y.s-x.s).forEach((r,i)=>{const x=i<8?20:270,y=62+(i%8)*25;g.fillStyle=r.me?'#ffd24a':r.it?'#ff8a75':'#fff6dc';g.fillText(r.n+': '+(r.st?'tagger':r.s.toFixed(0)+'s'),x,y)});
  tex.needsUpdate=true}
 board();
 
@@ -152,37 +184,7 @@ function pathStep(a,b){
  if(P[b]<0)return null;let c=b;while(P[c]!=a&&P[c]>=0)c=P[c];
  return P[c]==a?{to:c,via:V[c]}:null;
 }
-let me,bots=[],on=false,time=0,mode,lvl,yaw=0,pitch=0;const keys={};
-const actor=()=>({p:new THREE.Vector3(),vy:0,ground:false,wall:false,it:false,cool:0,think:0,dir:new THREE.Vector3(),jump:false});
-const NET={client:null,role:'off',code:'',ready:false,actorNr:0,remotes:new Map(),lastSend:0,snap:null};
-const myName=()=>$('name').value.trim()||'Player';
-function netMsg(t){$('netmsg').textContent=t||''}
-function netStat(t){$('netstat').textContent=t}
-function roomCode(){return ($('room').value.trim()||'forest').slice(0,12)}
-function isHost(){return NET.role==='host'}
-function isNet(){return NET.role==='host'||NET.role==='guest'}
-function labelTex(text,color){
-  const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');
-  g.clearRect(0,0,256,64);g.font='bold 28px sans-serif';g.textAlign='center';g.textBaseline='middle';
-  g.lineWidth=6;g.strokeStyle='#0008';g.strokeText(text,128,32);g.fillStyle=color||'#fff6dc';g.fillText(text,128,32);
-  const t=new THREE.CanvasTexture(c);t.needsUpdate=true;return t;
-}
-function attachName(m,text,color){
-  const mat=new THREE.SpriteMaterial({map:labelTex(text,color),transparent:true,depthTest:false});
-  const s=new THREE.Sprite(mat);s.position.set(0,2.05,0);s.scale.set(1.8,.45,1);s.renderOrder=5;m.add(s);m.nameTag=s;return s;
-}
-function setNameTag(m,text,color){
-  if(!m.nameTag)attachName(m,text,color);else{m.nameTag.material.map.dispose();m.nameTag.material.map=labelTex(text,color);m.nameTag.material.map.needsUpdate=true}
-}
-function makePerson(color){
-  const m=new THREE.Group();
-  m.body=box(.8,.9,.6,color||'#a8713f',0,.55,0,m);box(.6,.5,.5,'#c89a6a',0,1.25,0,m);
-  [-.14,.14].forEach(x=>box(.1,.1,.05,'#111111',x,1.32,.26,m));
-  box(.4,.22,.12,'#e0b98a',0,1.14,.28,m);
-  for(const x of [-.38,.38])box(.16,.2,.1,'#8a5a34',x,1.35,0,m);
-  for(const x of [-.55,.55]){box(.2,.9,.2,'#8a5a34',x,.6,.05,m);box(.28,.18,.3,'#c89a6a',x,.14,.1,m)}
-  return m;
-}
+
 function spawnPos(i){const a=i*1.2;return {x:-25.5+Math.cos(a)*2,z:Math.sin(a)*2,yaw:-Math.PI/2}}
 function allHumans(){return [me,...[...NET.remotes.values()].map(r=>r.a)].filter(Boolean)}
 function allActors(){return [...allHumans(),...bots]}
