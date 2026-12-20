@@ -681,7 +681,8 @@ function vrTurn(dt){
  for(const h of hands){
   if(h.side!=='right'||!h.pad||!h.pad.axes) continue;
   const ax = h.pad.axes;
-  let x = ax.length>=4 ? ax[2] : ax[0];
+  let x = (ax.length>=4 ? ax[2] : (ax[0]||0));
+  if(Math.abs(x)<0.2 && ax.length>=4 && Math.abs(ax[0]||0)>=0.2) x=ax[0];
   if(Math.abs(x)<0.2) x=0;
   turn += x;
  }
