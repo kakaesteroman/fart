@@ -650,7 +650,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 const rig=new THREE.Group();S.add(rig);
 const CFG={hand:.05,head:.15,arm:1.5,unstick:1,slide:.03,history:5,limit:.3,maxJump:11.5,mult:1.7};
 const V=()=>new THREE.Vector3(),vel=V(),lastRig=V();let hist=[],lastHead=null;
-const lift=new THREE.Group();rig.add(lift);const EYE=.65;let settle=0;
+const lift=new THREE.Group();rig.add(lift);let EYE=.65;let settle=0;
 function buzz(h,p,ms){try{h.pad.hapticActuators[0].pulse(p,ms)}catch(e){}}
 const hands=[0,1].map(i=>{const g=R.xr.getController(i);lift.add(g);
  const m=new THREE.Group(),mat=new THREE.MeshLambertMaterial({color:'#ff8833'});S.add(m);
@@ -714,7 +714,7 @@ function vrTurn(dt){
 }
 function vrMove(dt){
  if(dt<=0)return;
- if(!lastHead){if(!C.position.y||++settle<20)return;lift.position.y=EYE-C.position.y;lastHead=headPos();lastRig.copy(rig.position);hands.forEach(h=>h.last=handPos(h))}
+ if(!lastHead){if(!C.position.y||++settle<20)return;EYE=Math.max(.9,Math.min(2.2,C.position.y));lift.position.y=0;rig.position.y=0;lastHead=headPos();lastRig.copy(rig.position);hands.forEach(h=>h.last=handPos(h))}
  vrTurn(dt);
  const push=V();let touching=0,active=0;
  for(const h of hands){
