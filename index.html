@@ -299,7 +299,10 @@ function start(data,fromNet){
  }
  if(data){
   time=data.time||0;caught=data.caught??null;
-  (data.remotes||[]).forEach(rs=>{if(rs.id===NET.actorNr)return; let r=NET.remotes.get(rs.id); if(!r) r=ensureRemoteById(rs.id,rs.name,rs.color,rs.vr); applyActorState(r.a,rs);});
+  (data.remotes||[]).forEach(rs=>{
+    if(rs.id===NET.actorNr){ if(me) applyActorState(me,{it:rs.it,cool:rs.cool,at:rs.at}); return; }
+    let r=NET.remotes.get(rs.id); if(!r) r=ensureRemoteById(rs.id,rs.name,rs.color,rs.vr); applyActorState(r.a,rs);
+  });
   (data.bots||[]).forEach((bs,i)=>{if(bots[i])applyActorState(bots[i],bs,true)});
   if(data.hostState){ const hostId=data.hostId||1; let r=NET.remotes.get(hostId); if(!r && hostId!==NET.actorNr) r=ensureRemoteById(hostId,data.hostState.name,data.hostState.color,data.hostState.vr); if(r) applyActorState(r.a,data.hostState); }
  }
@@ -415,7 +418,7 @@ function step(dt){
    if(d<5){hands.forEach(h=>buzz(h,Math.min(.5,(5-d)/8),40));warnT=.12+d*.1}
   }
   if(mode=='inf'){
-   for(const a of all)if(a.it&&a.cool<=0)for(const o of all)if(!o.it&&a.p.distanceTo(o.p)<1.2)infect(o);
+   for(const a of all)if(a.it&&a.cool<=0)for(const o of all)if(!o.it){const dx=a.p.x-o.p.x,dz=a.p.z-o.p.z,dy=Math.abs(a.p.y-o.p.y); if(dx*dx+dz*dz<1.6*1.6&&dy<2.2)infect(o)}
    if(all.every(a=>a.it)){const w=all.reduce((a,b)=>(b.at||0)>(a.at||0)?b:a);
     return end(((w===me)?'You were the last one standing, for '+(w.at||0).toFixed(0)+' s! ':(w.name||'Someone')+' was the last one standing, for '+(w.at||0).toFixed(0)+' s. ')+'Everyone is infected after '+time.toFixed(0)+' seconds.')}
   }
@@ -467,10 +470,13 @@ function wireConn(conn,isIncoming){
     if(data.t==='state'){
       const id=data.id; if(!id||id===NET.actorNr) return;
       if(isHost()){
-        // register peer id mapping
         if(!NET.peerIds.has(conn.peer)) NET.peerIds.set(conn.peer,id);
         const r=ensureRemoteById(id,data.name,data.color);
-        r.last=performance.now(); applyActorState(r.a,data.state); r.a.net=data.state;
+        r.last=performance.now();
+        const s=data.state||{};
+        // host is authoritative for gameplay state; accept only movement/visuals
+        applyActorState(r.a,{p:s.p,dir:s.dir,yaw:s.yaw,pitch:s.pitch,vr:s.vr,hands:s.hands,headYaw:s.headYaw,headPitch:s.headPitch,name:data.name||s.name,color:data.color||s.color});
+        r.a.net=data.state;
       } else {
         const r=ensureRemoteById(id,data.name,data.color);
         if(r){r.last=performance.now(); applyActorState(r.a,data.state); r.a.net=data.state;}
@@ -606,7 +612,14 @@ function applySnapshot(s){
   ensureRemoteActors();
   const hostId = s.hostId||1;
   if(s.host&&hostId!==NET.actorNr){let r=NET.remotes.get(hostId); if(!r){r=ensureRemoteById(hostId,s.host.name,s.host.color)} if(r)applyActorState(r.a,s.host)}
-  (s.players||[]).forEach(ps=>{if(ps.id===NET.actorNr)return; let r=NET.remotes.get(ps.id); if(!r){r=ensureRemoteById(ps.id,ps.name,ps.color)} if(r)applyActorState(r.a,ps)});
+  (s.players||[]).forEach(ps=>{
+    if(ps.id===NET.actorNr){
+      // host-authoritative gameplay state for me
+      if(me) applyActorState(me,{it:ps.it,cool:ps.cool,at:ps.at});
+      return;
+    }
+    let r=NET.remotes.get(ps.id); if(!r){r=ensureRemoteById(ps.id,ps.name,ps.color)} if(r)applyActorState(r.a,ps)
+  });
   if(s.bots){
     if(bots.length!==s.bots.length){spawnBots(s.bots.length)}
     s.bots.forEach((bs,i)=>{if(bots[i])applyActorState(bots[i],bs,true)});
