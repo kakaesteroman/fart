@@ -19,14 +19,20 @@ button{background:#ffb830;color:#17352b;font-weight:700}
 <h1>Canopy Tag</h1>
 <div id="msg">Click Play, then use your mouse to look around.</div>
 <label>Mode <select id="mode"><option value="inf">Infection</option><option value="cas">Casual</option></select></label>
-<label>Bots <select id="count"><option>3</option><option selected>5</option><option>8</option><option>12</option></select></label>
+<label>Bots <select id="count"><option>3</option><option selected>5</option><option>8</option><option>12</option><option>16</option><option>20</option></select></label>
 <label>Speed <select id="spd"><option value="0">Normal</option><option value="1">Fast</option></select></label>
 <label>Difficulty <select id="diff"><option value="0">Easy</option><option value="1" selected>Normal</option><option value="2">Hard</option><option value="3">Expert</option><option value="4">Expert+</option><option value="5">Insane</option></select></label>
 <div>You: <input id="name" maxlength="12" placeholder="Your name" aria-label="Your name"> <input id="color" type="color" value="#ff8833" aria-label="Your color"></div>
+<div id="netbox">
+  <div>Multiplayer: <input id="room" maxlength="12" placeholder="Room code" aria-label="Room code"> <span id="netstat">offline</span></div>
+  <div style="display:flex;gap:8px;justify-content:center"><button id="hostBtn">Host</button><button id="joinBtn">Join</button><button id="leaveBtn" hidden>Leave</button></div>
+  <div id="netmsg" style="font-size:.9rem;opacity:.9"></div>
+</div>
 <button id="play">Play</button>
 <button id="vrb">Enter VR</button>
 <div>WASD to move, Space to jump, hold Space against a trunk to climb, Esc for menu</div>
 </div>
+<script src="https://cdn.jsdelivr.net/npm/photon-javascript-sdk/lib/Photon-Javascript_SDK.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
@@ -38,7 +44,7 @@ const hs=(x,y)=>{const v=Math.sin(x*12.9898+y*78.233)*43758.5453;return v-Math.f
 const TX={},TYPE={};
 const addTypes=(t,l)=>l.forEach(c=>TYPE[c]=t);
 addTypes('bark',['#7a4f2e','#8a5a34','#6b4a2f','#6b4226']);addTypes('leaf',['#2f7a3d','#3f9450']);
-addTypes('ground',['#5c9e4a']);addTypes('rock',['#8d8f94','#6fe3d2']);addTypes('plank',['#a8683a','#b47a45','#c99a62']);
+addTypes('ground',['#5c9e4a']);addTypes('rock',['#8d8f94','#6fe3d2','#c8ccd2']);addTypes('plank',['#a8683a','#b47a45','#c99a62']);
 function getTex(t){
  if(TX[t])return TX[t];
  const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');
@@ -57,7 +63,7 @@ const box=(w,h,d,c,x,y,z,p=S)=>{const mat=new THREE.MeshLambertMaterial({color:c
  if(p===S){m.matrixAutoUpdate=false;m.updateMatrix()}return m};
 box(94,1,94,'#5c9e4a',0,-.5,0);
 const solids=[];
-const solid=(w,h,d,c,x,y,z)=>{box(w,h,d,c,x,y,z);solids.push({x,z,w:w/2,d:d/2,lo:y-h/2,hi:y+h/2,c,slip:c==='#6fe3d2'})};
+const solid=(w,h,d,c,x,y,z)=>{box(w,h,d,c,x,y,z);solids.push({x,z,w:w/2,d:d/2,lo:y-h/2,hi:y+h/2,c,slip:c==='#6fe3d2'||c==='#c8ccd2'})};
 for(let i=0;i<25;i++){
  const x=(i%5-2)*9,z=(Math.floor(i/5)-2)*9,h=7+i%3;
  solid(1.2,h,1.2,'#7a4f2e',x,h/2,z);solid(4,.5,4,'#2f7a3d',x,h+.25,z);
@@ -85,14 +91,15 @@ const sign=new THREE.Mesh(new THREE.PlaneGeometry(4,2),new THREE.MeshBasicMateri
 let best=0,caught=null;
 let roster=[];
 function board(t=0){const g=cv.getContext('2d');g.fillStyle='#1d5c3a';g.fillRect(0,0,512,256);g.fillStyle='#fff6dc';g.font='bold 24px sans-serif';g.fillText('Survival time (your best '+best.toFixed(0)+'s)',20,30);g.font='18px sans-serif';
- roster.map((a,i)=>({st:a.it&&a.at===0,me:!i,n:i?'Bot '+i:($('name').value||'Player')+' (you)',s:a.at===undefined?t:a.at,it:a.it})).sort((x,y)=>y.s-x.s).forEach((r,i)=>{const x=i<8?20:270,y=62+(i%8)*25;g.fillStyle=r.me?'#ffd24a':r.it?'#ff8a75':'#fff6dc';g.fillText(r.n+': '+(r.st?'tagger':r.s.toFixed(0)+'s'),x,y)});
+ const list=allActors().length?allActors():roster;
+ list.map((a)=>({st:a.it&&a.at===0,me:a===me,n:(a===me?(myName()+' (you)'):(a.name||'Bot'))+(a===me?'':(a.m&&a.m.nameTag&&a.name&&a.name.startsWith('Bot')?'':'')),s:a.at===undefined?t:a.at,it:a.it})).sort((x,y)=>y.s-x.s).forEach((r,i)=>{const x=i<8?20:270,y=62+(i%8)*25;g.fillStyle=r.me?'#ffd24a':r.it?'#ff8a75':'#fff6dc';g.fillText(r.n+': '+(r.st?'tagger':r.s.toFixed(0)+'s'),x,y)});
  tex.needsUpdate=true}
 board();
 
 for(const z of [-46,46])solid(94,16,1.2,'#8d8f94',0,8,z);
 for(const x of [-46,46])solid(1.2,16,94,'#8d8f94',x,8,0);
-for(const z of [-46,46])solid(94,14,1.2,'#6fe3d2',0,23,z);
-for(const x of [-46,46])solid(1.2,14,94,'#6fe3d2',x,23,0);
+for(const z of [-46,46])solid(94,14,1.2,'#c8ccd2',0,23,z);
+for(const x of [-46,46])solid(1.2,14,94,'#c8ccd2',x,23,0);
 function tree(x,z,h,seed){
  solid(1.2,h,1.2,'#7a4f2e',x,h/2,z);solid(4,.5,4,'#2f7a3d',x,h+.25,z);
  for(let k=0;k<3;k++){const [dx,dz]=[[1,0],[-1,0],[0,1],[0,-1]][(seed+k)%4],base=1.9+k*1.7+(seed%3)*.3;
@@ -147,23 +154,104 @@ function pathStep(a,b){
 }
 let me,bots=[],on=false,time=0,mode,lvl,yaw=0,pitch=0;const keys={};
 const actor=()=>({p:new THREE.Vector3(),vy:0,ground:false,wall:false,it:false,cool:0,think:0,dir:new THREE.Vector3(),jump:false});
-function start(){
+const NET={client:null,role:'off',code:'',ready:false,actorNr:0,remotes:new Map(),lastSend:0,snap:null};
+const myName=()=>$('name').value.trim()||'Player';
+function netMsg(t){$('netmsg').textContent=t||''}
+function netStat(t){$('netstat').textContent=t}
+function roomCode(){return ($('room').value.trim()||'forest').slice(0,12)}
+function isHost(){return NET.role==='host'}
+function isNet(){return NET.role==='host'||NET.role==='guest'}
+function labelTex(text,color){
+  const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');
+  g.clearRect(0,0,256,64);g.font='bold 28px sans-serif';g.textAlign='center';g.textBaseline='middle';
+  g.lineWidth=6;g.strokeStyle='#0008';g.strokeText(text,128,32);g.fillStyle=color||'#fff6dc';g.fillText(text,128,32);
+  const t=new THREE.CanvasTexture(c);t.needsUpdate=true;return t;
+}
+function attachName(m,text,color){
+  const mat=new THREE.SpriteMaterial({map:labelTex(text,color),transparent:true,depthTest:false});
+  const s=new THREE.Sprite(mat);s.position.set(0,2.05,0);s.scale.set(1.8,.45,1);s.renderOrder=5;m.add(s);m.nameTag=s;return s;
+}
+function setNameTag(m,text,color){
+  if(!m.nameTag)attachName(m,text,color);else{m.nameTag.material.map.dispose();m.nameTag.material.map=labelTex(text,color);m.nameTag.material.map.needsUpdate=true}
+}
+function makePerson(color){
+  const m=new THREE.Group();
+  m.body=box(.8,.9,.6,color||'#a8713f',0,.55,0,m);box(.6,.5,.5,'#c89a6a',0,1.25,0,m);
+  [-.14,.14].forEach(x=>box(.1,.1,.05,'#111111',x,1.32,.26,m));
+  box(.4,.22,.12,'#e0b98a',0,1.14,.28,m);
+  for(const x of [-.38,.38])box(.16,.2,.1,'#8a5a34',x,1.35,0,m);
+  for(const x of [-.55,.55]){box(.2,.9,.2,'#8a5a34',x,.6,.05,m);box(.28,.18,.3,'#c89a6a',x,.14,.1,m)}
+  return m;
+}
+function spawnPos(i){const a=i*1.2;return {x:-25.5+Math.cos(a)*2,z:Math.sin(a)*2,yaw:-Math.PI/2}}
+function allHumans(){return [me,...[...NET.remotes.values()].map(r=>r.a)].filter(Boolean)}
+function allActors(){return [...allHumans(),...bots]}
+function applySettings(s){
+  mode=s.mode;lvl=+s.diff;$('mode').value=s.mode;$('count').value=String(s.count);$('spd').value=String(s.spd);$('diff').value=String(s.diff);
+  if(typeof CFG!=='undefined')Object.assign(CFG,+s.spd?{history:5,maxJump:12,mult:1.7,fric:.037}:{history:8,maxJump:8,mult:1.35,fric:.015});
+}
+function clearBots(){bots.forEach(b=>S.remove(b.m));bots=[]}
+function spawnBots(n){
+  clearBots();
+  for(let i=0;i<n;i++){
+   const b=actor(),a=i*2.4;b.p.set(Math.cos(a)*14,0,Math.sin(a)*14-5);b.name='Bot '+(i+1);
+   b.m=makePerson('#a8713f');S.add(b.m);b.body=b.m.body;attachName(b.m,b.name,'#fff6dc');
+   bots.push(b)}
+}
+function ensureRemoteActors(){
+  if(!NET.client||!NET.client.myRoomActors) return;
+  const actors=NET.client.myRoomActors();
+  for(const idStr of Object.keys(actors)){
+   const id=+idStr;if(id===NET.actorNr)continue;
+   if(!NET.remotes.has(id)){
+    const a=actor();a.id=id;a.name='Friend';a.color='#3b82f6';a.m=makePerson(a.color);a.body=a.m.body;attachName(a.m,a.name,'#fff6dc');S.add(a.m);
+    NET.remotes.set(id,{a,last:0});
+   }
+  }
+  for(const [id,r] of NET.remotes){if(!actors[id]){S.remove(r.a.m);NET.remotes.delete(id)}}
+}
+function applyActorState(a,s,isBot){
+  if(!a||!s)return;
+  if(s.p){a.p.set(s.p.x,s.p.y,s.p.z);if(a.m)a.m.position.copy(a.p)}
+  if(s.dir){a.dir.set(s.dir.x,s.dir.y,s.dir.z);if(a.m&&a.dir.lengthSq()>.001)a.m.rotation.y=Math.atan2(a.dir.x,a.dir.z)}
+  if(s.vy!==undefined)a.vy=s.vy;
+  if(s.it!==undefined){a.it=s.it;if(a.body)a.body.material.color.set(a.it?'#e8452c':(a.color||'#a8713f'))}
+  if(s.cool!==undefined)a.cool=s.cool;
+  if(s.at!==undefined)a.at=s.at;
+  if(s.name!==undefined){a.name=s.name;if(a.m)setNameTag(a.m,a.name,a.it?'#ff8a75':'#fff6dc')}
+  if(s.color!==undefined&&!a.it){a.color=s.color;if(a.body&&!isBot)a.body.material.color.set(s.color)}
+  if(s.yaw!==undefined)a.yaw=s.yaw;
+  if(s.pitch!==undefined)a.pitch=s.pitch;
+  if(s.vr!==undefined)a.vr=s.vr;
+}
+function start(data){
+ if(isNet()&&!isHost()&&!data){netMsg('Host chooses settings and starts the round.');return false}
  if(!NAV.n)buildNav();
- bots.forEach(b=>S.remove(b.m));bots=[];mode=$('mode').value;if(typeof CFG!=='undefined')Object.assign(CFG,$('spd').value=='1'?{history:5,maxJump:12,mult:1.7,fric:.037}:{history:8,maxJump:8,mult:1.35,fric:.015});lvl=+$('diff').value;time=0;caught=null;board();document.activeElement.blur();
- me=actor();me.p.set(-25.5,0,0);yaw=-Math.PI/2;pitch=0;
- for(let i=0;i<+$('count').value;i++){
-  const b=actor(),a=i*2.4;b.p.set(Math.cos(a)*14,0,Math.sin(a)*14-5);
-  b.m=new THREE.Group();S.add(b.m);
-  b.body=box(.8,.9,.6,'#a8713f',0,.55,0,b.m);box(.6,.5,.5,'#c89a6a',0,1.25,0,b.m);
-  [-.14,.14].forEach(x=>box(.1,.1,.05,'#111111',x,1.32,.26,b.m));
-  box(.4,.22,.12,'#e0b98a',0,1.14,.28,b.m);
-  for(const x of [-.38,.38])box(.16,.2,.1,'#8a5a34',x,1.35,0,b.m);
-  for(const x of [-.55,.55]){box(.2,.9,.2,'#8a5a34',x,.6,.05,b.m);box(.28,.18,.3,'#c89a6a',x,.14,.1,b.m)}
-  bots.push(b)}
- roster=[me,...bots];lastNote=false;
- if(mode=='inf'){const pool=[me,...bots];let tg=pool.filter(()=>Math.random()<.25);if(!tg.length)tg=[pool[Math.random()*pool.length|0]];if(tg.length>=pool.length)tg.pop();tg.forEach(a=>infect(a))}
+ const settings=data&&data.settings?data.settings:{mode:$('mode').value,count:+$('count').value,spd:+$('spd').value,diff:+$('diff').value};
+ applySettings(settings);
+ time=0;caught=null;board();document.activeElement.blur();
+ me=actor();me.name=myName();me.color=$('color').value;me.id=NET.actorNr||0;
+ const spawnIdx=isHost()?0:([...(NET.client&&NET.client.myRoomActors?Object.keys(NET.client.myRoomActors()):[])].map(Number).sort((a,b)=>a-b).indexOf(NET.actorNr));
+ const sp=spawnPos(Math.max(0,spawnIdx));me.p.set(sp.x,0,sp.z);yaw=sp.yaw;pitch=0;
+ ensureRemoteActors();
+ spawnBots(settings.count);
+ roster=allActors();lastNote=false;
+ if(!isNet()||isHost()){
+  if(mode=='inf'){const pool=allActors();const tg=[pool[Math.random()*pool.length|0]];tg.forEach(a=>infect(a))}
+ }
+ if(data){
+  time=data.time||0;caught=data.caught??null;
+  // host sent its own state as hostState; don't apply to me
+  (data.remotes||[]).forEach(rs=>{if(rs.id===NET.actorNr)return; const r=NET.remotes.get(rs.id);if(r)applyActorState(r.a,rs)});
+  (data.bots||[]).forEach((bs,i)=>{if(bots[i])applyActorState(bots[i],bs,true)});
+  if(data.hostState&&NET.client&&NET.client.myRoom){
+    const hostId=NET.client.myRoom().masterClientId; const r=NET.remotes.get(hostId); if(r)applyActorState(r.a,data.hostState);
+  }
+ }
  board();
+ if(R.xr.isPresenting&&data){rig.position.set(me.p.x,0,me.p.z);rig.rotation.y=yaw;vel.set(0,0,0);hist=[];lastHead=null;hands.forEach(h=>h.was=false);settle=0}
  on=true;$('menu').hidden=true;
+ if(isHost())netSendStart();
 }
 let ac,lastStep=0;
 function surfaceAt(p){
@@ -188,16 +276,16 @@ function footstep(p,type,pos,boost){try{
  else noise(.14,3,'lowpass',350,1);
 }catch(e){}}
 function beep(f){try{ac=ac||new AudioContext();ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.15,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.35);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.35)}catch(e){}}
-function infect(a){a.at=time;if(time>0){beep(a===me?160:520);if(a===me)hands.forEach(h=>buzz(h,1,300))}if(a===me)caught=time;a.it=true;a.cool=1.5;if(a.body)a.body.material.color.set('#e8452c')}
+function infect(a){a.at=time;if(time>0){beep(a===me?160:520);if(a===me)hands.forEach(h=>buzz(h,1,300))}if(a===me)caught=time;a.it=true;a.cool=1.5;if(a.body)a.body.material.color.set('#e8452c');if(a.m&&a.name)setNameTag(a.m,a.name,'#ff8a75')}
 function move(a,dt,speed){
- const r=.4,old=a.p.clone();a.wall=false;
+ const r=.4,old=a.p.clone();a.wall=false;a.slipWall=false;
  for(const k of ['x','z']){
   a.p[k]+=a.dir[k]*speed*dt;a.p[k]=Math.max(-45,Math.min(45,a.p[k]));
   for(const s of solids){
-   if(Math.abs(a.p.x-s.x)<s.w+r&&Math.abs(a.p.z-s.z)<s.d+r&&a.p.y<s.hi-.05&&a.p.y+1.4>s.lo){a.p[k]=old[k];if(!s.slip)a.wall=true}
+   if(Math.abs(a.p.x-s.x)<s.w+r&&Math.abs(a.p.z-s.z)<s.d+r&&a.p.y<s.hi-.05&&a.p.y+1.4>s.lo){a.p[k]=old[k];if(!s.slip)a.wall=true;else a.slipWall=true}
   }
  }
- if(a.jump&&a.wall)a.vy=4.5;else if(a.jump&&a.ground)a.vy=8;
+ if(a.jump&&a.wall)a.vy=4.5;else if(a.jump&&(a.ground||a.slipWall))a.vy=8;
  a.vy-=20*dt;a.p.y+=a.vy*dt;a.ground=false;
  for(const s of solids){
   if(Math.abs(a.p.x-s.x)<s.w+r&&Math.abs(a.p.z-s.z)<s.d+r){
@@ -207,7 +295,7 @@ function move(a,dt,speed){
  if(a.p.y<=0){a.p.y=0;a.vy=0;a.ground=true}
 }
 function think(b){
- const all=[me,...bots];
+ const all=allActors();
  const near=f=>all.filter(o=>o!==b&&f(o)).sort((x,y)=>x.p.distanceTo(b.p)-y.p.distanceTo(b.p))[0];
  let t=mode=='inf'?near(o=>o.it!==b.it):null;
  b.hop=false;b.drop=!!t&&b.it&&t.p.y<b.p.y-1.5;
@@ -239,39 +327,149 @@ function think(b){
  const err=[.7,.3,.05,.02,0,0][lvl];b.dir.applyAxisAngle(new THREE.Vector3(0,1,0),(Math.random()-.5)*err*2);
 }
 function step(dt){
- time+=dt;
+ if(!isNet()||isHost()) time+=dt;
  me.dir.set((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0)).normalize().applyAxisAngle(new THREE.Vector3(0,1,0),yaw);
  me.jump=!!keys.Space;if(R.xr.isPresenting)vrMove(dt);else move(me,dt,me.it&&mode=='inf'?7:6);
- for(const q of pads)if(me.p.y<.5&&Math.hypot(me.p.x-q.x,me.p.z-q.z)<.5&&$('color').value!==q.c){$('color').value=q.c;board()}
- for(const b of bots){
-  b.think-=dt;if(b.think<=0){think(b);b.think=[.7,.35,.12,.1,.08,.06][lvl]}
-  b.jump=(b.wall&&(b.goalY===undefined||b.p.y<b.goalY))||(b.hop&&b.ground);if(b.jump)b.hop=false;
-  const was=b.ground;
-  move(b,dt,[4,5.2,6.2,8,10,14][lvl]+(b.it&&mode=='inf'?1:0));
-  if(was&&!b.ground&&b.p.y>1.5&&b.vy<=0&&!b.drop)b.vy=8;
-  b.snd=(b.snd||0)-dt;
-  if(b.snd<=0&&b.ground&&b.p.distanceTo(me.p)<22){footstep(6,surfaceAt(b.p),b.p.clone().setY(b.p.y+.3),b.it?1.5:.8);b.snd=.3+Math.random()*.08}
-  b.m.position.copy(b.p);b.m.rotation.y=Math.atan2(b.dir.x,b.dir.z);
+ me.yaw=yaw;me.pitch=pitch;
+ for(const q of pads)if(me.p.y<.5&&Math.hypot(me.p.x-q.x,me.p.z-q.z)<.5&&$('color').value!==q.c){$('color').value=q.c;me.color=$('color').value;board()}
+ if(isNet()&&!isHost()){
+  // guest: send state, animate remote actors/bots from snapshots
+  netSendState();
+  for(const b of bots){b.m.position.copy(b.p);if(b.dir.lengthSq()>.001)b.m.rotation.y=Math.atan2(b.dir.x,b.dir.z)}
+  for(const r of NET.remotes.values()){r.a.m.position.copy(r.a.p);if(r.a.dir.lengthSq()>.001)r.a.m.rotation.y=Math.atan2(r.a.dir.x,r.a.dir.z)}
+ } else {
+  // host or offline: run bots and game rules
+  for(const b of bots){
+   b.think-=dt;if(b.think<=0){think(b);b.think=[.7,.35,.12,.1,.08,.06][lvl]}
+   b.jump=(b.wall&&(b.goalY===undefined||b.p.y<b.goalY))||(b.hop&&b.ground);if(b.jump)b.hop=false;
+   const was=b.ground;
+   move(b,dt,[4,5.2,6.2,8,10,14][lvl]+(b.it&&mode=='inf'?1:0));
+   if(was&&!b.ground&&b.p.y>1.5&&b.vy<=0&&!b.drop)b.vy=8;
+   b.snd=(b.snd||0)-dt;
+   if(b.snd<=0&&b.ground&&b.p.distanceTo(me.p)<22){footstep(6,surfaceAt(b.p),b.p.clone().setY(b.p.y+.3),b.it?1.5:.8);b.snd=.3+Math.random()*.08}
+   b.m.position.copy(b.p);b.m.rotation.y=Math.atan2(b.dir.x,b.dir.z);
+  }
+  // keep remote human visuals updated
+  for(const r of NET.remotes.values()){r.a.m.position.copy(r.a.p);if(r.a.dir&&r.a.dir.lengthSq()>.001)r.a.m.rotation.y=Math.atan2(r.a.dir.x,r.a.dir.z)}
+  const all=allActors();
+  all.forEach(a=>a.cool-=dt);
+  warnT-=dt;
+  if(R.xr.isPresenting&&mode=='inf'&&!me.it&&warnT<=0){
+   const d=Math.min(99,...all.filter(b=>b.it&&b!==me).map(b=>b.p.distanceTo(me.p)));
+   if(d<5){hands.forEach(h=>buzz(h,Math.min(.5,(5-d)/8),40));warnT=.12+d*.1}
+  }
+  if(mode=='inf'){
+   for(const a of all)if(a.it&&a.cool<=0)for(const o of all)if(!o.it&&a.p.distanceTo(o.p)<1.2)infect(o);
+   if(all.every(a=>a.it)){const w=all.reduce((a,b)=>(b.at||0)>(a.at||0)?b:a);
+    return end(((w===me)?'You were the last one standing, for '+(w.at||0).toFixed(0)+' s! ':(w.name||'Someone')+' was the last one standing, for '+(w.at||0).toFixed(0)+' s. ')+'Everyone is infected after '+time.toFixed(0)+' seconds.')}
+  }
+  const left=all.filter(a=>!a.it).length;
+  if(mode=='inf'&&left==1&&!me.it&&!lastNote){lastNote=true;beep(880)}
+  if(isHost())netBroadcast();
  }
- const all=[me,...bots];
- all.forEach(a=>a.cool-=dt);
- warnT-=dt;
- if(R.xr.isPresenting&&mode=='inf'&&!me.it&&warnT<=0){
-  const d=Math.min(99,...bots.filter(b=>b.it).map(b=>b.p.distanceTo(me.p)));
-  if(d<5){hands.forEach(h=>buzz(h,Math.min(.5,(5-d)/8),40));warnT=.12+d*.1}
- }
- if(mode=='inf'){
-  for(const a of all)if(a.it&&a.cool<=0)for(const o of all)if(!o.it&&a.p.distanceTo(o.p)<1.2)infect(o);
-  if(all.every(a=>a.it)){const w=all.reduce((a,b)=>b.at>a.at?b:a);
-   return end((w===me?'You were the last monke standing, for '+w.at.toFixed(0)+' s! ':'Bot '+(bots.indexOf(w)+1)+' was the last one standing, for '+w.at.toFixed(0)+' s. ')+'Everyone is infected after '+time.toFixed(0)+' seconds.')}
- }
- const left=all.filter(a=>!a.it).length;
- if(mode=='inf'&&left==1&&!me.it&&!lastNote){lastNote=true;beep(880)}
+ const left=allActors().filter(a=>!a.it).length;
  $('hud').textContent=mode=='cas'?'Casual: explore the forest':(me.it?'You are infected, go tag them. ':left==1?'You are the last one standing! ':'Run! ')+left+' survivors, '+time.toFixed(0)+'s';
 }
-function end(t){if(mode=='inf'){best=Math.max(best,caught===null?time:caught);board(time)}on=false;if(R.xr.isPresenting)setTimeout(()=>{if(R.xr.isPresenting)spawnVR()},3000);$('msg').textContent=t;$('menu').hidden=false;document.exitPointerLock&&document.exitPointerLock()}
+function end(t){if(mode=='inf'){best=Math.max(best,caught===null?time:caught);board(time)}on=false;if(R.xr.isPresenting)setTimeout(()=>{if(R.xr.isPresenting)spawnVR()},3000);$('msg').textContent=t;$('menu').hidden=false;document.exitPointerLock&&document.exitPointerLock();if(isHost()&&NET.client&&NET.client.isJoinedToRoom()){try{NET.client.raiseEvent(4,{msg:t},{receivers:Photon.LoadBalancing.Constants.ReceiverGroup.Others})}catch(e){}}}
+function netEnsure(){
+  if(NET.client) return NET.client;
+  if(typeof Photon==='undefined'){netMsg('Photon SDK did not load.');return null}
+  const c=new Photon.LoadBalancing.LoadBalancingClient(Photon.ConnectionProtocol.Wss,'bf05de1f-fc8f-4d44-bb0a-9fb67cc2576c','1.0');
+  c.onError=function(err){netMsg('Photon error: '+err);console.warn(err)};
+  c.onStateChange=function(state){
+    const names={};names[Photon.LoadBalancing.LoadBalancingClient.State.JoinedLobby]='lobby';names[Photon.LoadBalancing.LoadBalancingClient.State.Joined]='in room';names[Photon.LoadBalancing.LoadBalancingClient.State.ConnectedToNameServer]='connecting';names[Photon.LoadBalancing.LoadBalancingClient.State.ConnectedToMaster]='connected';
+    netStat(names[state]||String(state));
+    if(state===Photon.LoadBalancing.LoadBalancingClient.State.JoinedLobby){
+      if(NET.role==='host') c.createRoom(NET.code,{maxPlayers:8});
+      else if(NET.role==='guest') c.joinRoom(NET.code);
+    }
+    if(state===Photon.LoadBalancing.LoadBalancingClient.State.Disconnected){netMsg('Disconnected.');netStat('offline');}
+  };
+  c.onJoinRoom=function(){
+    NET.actorNr=c.myActor().actorNr;NET.ready=true;netStat('room '+NET.code+' (#'+NET.actorNr+')');
+    netMsg((isHost()?'Hosting':'Joined')+' room '+NET.code+'. '+(isHost()?'Pick settings and press Play.':'Waiting for host to start.'));
+    ensureRemoteActors();board(time);
+  };
+  c.onJoinRoomFailed=function(code,msg){netMsg('Join/create failed: '+msg+' ('+code+')'); if(isHost()&&code===32766){netMsg('Room already exists. Pick another code or Join it.')} }
+  c.onCreateRoomFailed=function(code,msg){netMsg('Create failed: '+msg+' ('+code+')');};
+  c.onActorJoin=function(actor){ensureRemoteActors();netMsg('Player joined: '+actor.actorNr);if(isHost())netSendStart(true);board(time)};
+  c.onActorLeave=function(actor){const r=NET.remotes.get(actor.actorNr);if(r){S.remove(r.a.m);NET.remotes.delete(actor.actorNr)}netMsg('Player left: '+actor.actorNr);board(time)};
+  c.onEvent=function(code,content,actorNr){
+    if(code===1){ // player state from guest/peer
+      const r=NET.remotes.get(actorNr); if(r){r.last=performance.now(); applyActorState(r.a,content); r.a.net=content; }
+    } else if(code===2){ // world snapshot from host
+      if(isHost())return; NET.snap=content; applySnapshot(content);
+    } else if(code===3){ // start
+      if(isHost())return; start(content);
+    } else if(code===4){ // end
+      if(isHost())return; on=false;$('msg').textContent=content.msg||'Round stopped.';$('menu').hidden=false;document.exitPointerLock&&document.exitPointerLock();
+    }
+  };
+  NET.client=c;return c;
+}
+function netConnect(role){
+  if(NET.client&&NET.ready){netMsg('Leave current room first.');return}
+  if(NET.client){try{NET.client.disconnect()}catch(e){} NET.client=null;}
+  const c=netEnsure(); if(!c) return;
+  NET.role=role; NET.code=roomCode(); $('room').value=NET.code; netMsg((role==='host'?'Hosting':'Joining')+' '+NET.code+'...');
+  try{
+    c.connectToRegionMaster('us');
+  }catch(e){netMsg('Connect error: '+e.message)}
+  $('leaveBtn').hidden=false;
+}
+function netLeave(){
+  if(NET.client){try{NET.client.disconnect()}catch(e){}}
+  NET.client=null;NET.role='off';NET.ready=false;NET.actorNr=0;NET.snap=null;
+  for(const [id,r] of NET.remotes){S.remove(r.a.m)} NET.remotes.clear();
+  netStat('offline');netMsg('Left room.');$('leaveBtn').hidden=true;
+}
+function packActor(a,full){
+  const o={p:{x:+a.p.x.toFixed(3),y:+a.p.y.toFixed(3),z:+a.p.z.toFixed(3)},dir:{x:+a.dir.x.toFixed(3),y:+a.dir.y.toFixed(3),z:+a.dir.z.toFixed(3)},it:!!a.it,cool:+(a.cool||0).toFixed(2),at:a.at===undefined?undefined:+a.at.toFixed(2),name:a.name||'',color:a.color||'#a8713f',yaw:+(a.yaw||yaw||0).toFixed(3),pitch:+(a.pitch||pitch||0).toFixed(3),vr:!!R.xr.isPresenting&&a===me};
+  if(full){o.vy=+a.vy.toFixed(3);o.ground=!!a.ground;o.wall=!!a.wall}
+  return o;
+}
+function netSendState(){
+  if(!NET.client||!NET.ready||!NET.client.isJoinedToRoom())return;
+  const now=performance.now(); if(now-NET.lastSend<50) return; NET.lastSend=now;
+  const data=packActor(me,false);
+  // include VR hand/head hint for remote avatar orientation/pose
+  if(R.xr.isPresenting){data.vr=true;data.head={x:+C.getWorldPosition(new THREE.Vector3()).x.toFixed(3),y:+C.getWorldPosition(new THREE.Vector3()).y.toFixed(3),z:+C.getWorldPosition(new THREE.Vector3()).z.toFixed(3)};}
+  try{NET.client.raiseEvent(1,data,{receivers:Photon.LoadBalancing.Constants.ReceiverGroup.Others})}catch(e){}
+}
+function netSendStart(){
+  if(!isHost()||!NET.client||!NET.client.isJoinedToRoom())return;
+  const settings={mode:$('mode').value,count:+$('count').value,spd:+$('spd').value,diff:+$('diff').value};
+  const payload={settings,time,caught,on,hostState:packActor(me,true),remotes:[...NET.remotes.entries()].map(([id,r])=>Object.assign({id},packActor(r.a,true))),bots:bots.map(b=>packActor(b,true))};
+  try{NET.client.raiseEvent(3,payload,{receivers:Photon.LoadBalancing.Constants.ReceiverGroup.Others})}catch(e){}
+}
+function netBroadcast(){
+  if(!isHost()||!NET.client||!NET.client.isJoinedToRoom())return;
+  const now=performance.now(); if(now-NET.lastSend<50) return; NET.lastSend=now;
+  const snap={t:time,caught,on,mode,settings:{mode,count:+$('count').value,spd:+$('spd').value,diff:+$('diff').value},host:packActor(me,true),players:[...NET.remotes.entries()].map(([id,r])=>Object.assign({id},packActor(r.a,true))),bots:bots.map(b=>packActor(b,true))};
+  try{NET.client.raiseEvent(2,snap,{receivers:Photon.LoadBalancing.Constants.ReceiverGroup.Others})}catch(e){}
+}
+function applySnapshot(s){
+  if(!s)return;
+  if(s.settings)applySettings(s.settings);
+  if(!me){me=actor();me.name=myName();me.color=$('color').value;me.id=NET.actorNr||0;const sp=spawnPos(0);me.p.set(sp.x,0,sp.z)}
+  time=s.t||0;caught=s.caught;on=!!s.on;
+  if(on)$('menu').hidden=true;
+  ensureRemoteActors();
+  const hostId = NET.client&&NET.client.myRoom()?NET.client.myRoom().masterClientId:null;
+  if(s.host&&hostId){let r=NET.remotes.get(hostId); if(!r){ensureRemoteActors();r=NET.remotes.get(hostId)} if(r)applyActorState(r.a,s.host)}
+  (s.players||[]).forEach(ps=>{if(ps.id===NET.actorNr)return; let r=NET.remotes.get(ps.id); if(!r){ensureRemoteActors();r=NET.remotes.get(ps.id)} if(r)applyActorState(r.a,ps)});
+  if(s.bots){
+    if(bots.length!==s.bots.length){spawnBots(s.bots.length)}
+    s.bots.forEach((bs,i)=>{if(bots[i])applyActorState(bots[i],bs,true)});
+  }
+  roster=allActors();board(time);
+  if(!on&&$('menu').hidden){$('menu').hidden=false}
+}
+$('hostBtn').onclick=()=>netConnect('host');
+$('joinBtn').onclick=()=>netConnect('guest');
+$('leaveBtn').onclick=()=>netLeave();
 $('play').onclick=()=>{try{ac=ac||new AudioContext();ac.resume()}catch(e){}start();try{const q=R.domElement.requestPointerLock();q&&q.catch(()=>{})}catch(e){}};
-$('name').oninput=$('color').oninput=()=>board(on?time:0);
+$('name').oninput=$('color').oninput=()=>{if(me){me.name=myName();me.color=$('color').value}board(on?time:0)};
 addEventListener('keydown',e=>{keys[e.code]=true;if(on&&e.code=='Space')e.preventDefault();if(e.code=='Escape'&&on)end('Round stopped.')});
 addEventListener('keyup',e=>keys[e.code]=false);
 document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&on)end('Round stopped.')});
@@ -349,7 +547,7 @@ function vrMove(dt){
  if(stop)push.copy(stop).sub(head);
  rig.position.add(push);
  const body=headPos();body.y-=.3;
- const out=cast(body,.15,V());
+ const out=cast(body,.12,V());
  if(out){rig.position.add(out.pos.sub(body));vel.addScaledVector(out.n,-Math.min(0,vel.dot(out.n)));if(out.n.y>0)vel.multiplyScalar(.99)}
  const fr=Math.pow(CFG.fric||.015,dt);
  if(rig.position.y<=0||(out&&out.n.y>.5)){vel.x*=fr;vel.z*=fr}
@@ -376,9 +574,18 @@ function vrMove(dt){
  }
  now=headPos();me.p.set(now.x,Math.max(0,now.y-EYE),now.z);
 }
-function spawnVR(){settle=0;paused=false;start();rig.position.set(-25.5,0,0);rig.rotation.y=-Math.PI/2;vel.set(0,0,0);hist=[];lastHead=null;hands.forEach(h=>h.was=false)}
+function spawnVR(){
+  settle=0;paused=false;
+  if(isNet()&&!isHost()){
+    if(!on){netMsg('Host chooses settings and starts the round.');return}
+    // join ongoing round in VR
+    rig.position.set(me?me.p.x:-25.5,0,me?me.p.z:0);rig.rotation.y=yaw;vel.set(0,0,0);hist=[];lastHead=null;hands.forEach(h=>h.was=false);return;
+  }
+  start();rig.position.set(-25.5,0,0);rig.rotation.y=-Math.PI/2;vel.set(0,0,0);hist=[];lastHead=null;hands.forEach(h=>h.was=false)
+}
 $('vrb').onclick=async()=>{
  if(!navigator.xr){$('msg').textContent='VR is not available here. Open this page in the Quest browser over https.';return}
+ if(isNet()&&!isHost()&&!on){netMsg('Host chooses settings and starts the round.');$('msg').textContent='Join a room and wait for the host to start.';return}
  try{
   try{ac=ac||new AudioContext();ac.resume()}catch(e){}
   const session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
@@ -412,6 +619,7 @@ let shown=0;
 let last=0;
 R.setAnimationLoop(t=>{
  const dt=Math.min((t-last)/1000,.05);last=t;
+ if(NET.client)try{NET.client.service()}catch(e){}
  const vr=R.xr.isPresenting;if(vr&&me)vrUI();else{panel.visible=false;paused=false}
  if(on&&!paused){step(dt);if(t-shown>1000){board(time);shown=t}}
  if(R.xr.isPresenting){}else if(me){C.position.set(me.p.x,me.p.y+1.3,me.p.z);C.rotation.set(pitch,yaw,0)}else{C.position.set(0,14,30);C.rotation.set(-.4,0,0)}
