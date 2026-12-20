@@ -294,9 +294,9 @@ function start(data,fromNet){
  }
  if(data){
   time=data.time||0;caught=data.caught??null;
-  (data.remotes||[]).forEach(rs=>{if(rs.id===NET.actorNr)return; const r=NET.remotes.get(rs.id);if(r)applyActorState(r.a,rs)});
+  (data.remotes||[]).forEach(rs=>{if(rs.id===NET.actorNr)return; let r=NET.remotes.get(rs.id); if(!r) r=ensureRemoteById(rs.id,rs.name,rs.color,rs.vr); applyActorState(r.a,rs);});
   (data.bots||[]).forEach((bs,i)=>{if(bots[i])applyActorState(bots[i],bs,true)});
-  if(data.hostState){ const hostId=data.hostId||1; const r=NET.remotes.get(hostId); if(r)applyActorState(r.a,data.hostState); }
+  if(data.hostState){ const hostId=data.hostId||1; let r=NET.remotes.get(hostId); if(!r && hostId!==NET.actorNr) r=ensureRemoteById(hostId,data.hostState.name,data.hostState.color,data.hostState.vr); if(r) applyActorState(r.a,data.hostState); }
  }
  board();
  if(R.xr.isPresenting&&data){rig.position.set(me.p.x,0,me.p.z);rig.rotation.y=yaw;vel.set(0,0,0);hist=[];lastHead=null;hands.forEach(h=>h.was=false);settle=0}
