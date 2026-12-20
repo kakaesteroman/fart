@@ -270,8 +270,15 @@ function applyActorState(a,s,isBot){
     }
   }
 }
-function start(data){
- if(isNet()&&!isHost()&&!data){netMsg('Host chooses settings and starts the round.');return false}
+function start(data,fromNet){
+ if(fromNet && isNet() && !isHost() && !on && !R.xr.isPresenting){
+  NET.pendingStart=data; netMsg('Round in progress — press Play or Enter VR to join.'); $('msg').textContent='Round in progress — press Play or Enter VR to join.'; return false;
+ }
+ if(isNet()&&!isHost()&&!data){
+  if(NET.pendingStart){ data=NET.pendingStart; NET.pendingStart=null; }
+  else if(NET.pendingSnap){ const s=NET.pendingSnap; data={settings:s.settings||{mode:s.mode||$('mode').value,count:+$('count').value,spd:+$('spd').value,diff:+$('diff').value},time:s.t||0,caught:s.caught,hostState:s.host,hostId:s.hostId,remotes:s.players||[],bots:s.bots||[]}; NET.pendingSnap=null; }
+  else { netMsg('Host chooses settings and starts the round.'); return false; }
+ }
  if(!NAV.n)buildNav();
  const settings=data&&data.settings?data.settings:{mode:$('mode').value,count:+$('count').value,spd:+$('spd').value,diff:+$('diff').value};
  applySettings(settings);
@@ -287,14 +294,13 @@ function start(data){
  }
  if(data){
   time=data.time||0;caught=data.caught??null;
-  // host sent its own state as hostState; don't apply to me
   (data.remotes||[]).forEach(rs=>{if(rs.id===NET.actorNr)return; const r=NET.remotes.get(rs.id);if(r)applyActorState(r.a,rs)});
   (data.bots||[]).forEach((bs,i)=>{if(bots[i])applyActorState(bots[i],bs,true)});
   if(data.hostState){ const hostId=data.hostId||1; const r=NET.remotes.get(hostId); if(r)applyActorState(r.a,data.hostState); }
-  if(data.hostId && data.hostId!==NET.actorNr){ /* host state handled above */ }
  }
  board();
  if(R.xr.isPresenting&&data){rig.position.set(me.p.x,0,me.p.z);rig.rotation.y=yaw;vel.set(0,0,0);hist=[];lastHead=null;hands.forEach(h=>h.was=false);settle=0}
+ NET.pendingStart=null;
  on=true;$('menu').hidden=true;
  if(isHost())netSendStart();
 }
@@ -467,7 +473,7 @@ function wireConn(conn,isIncoming){
       return;
     }
     if(data.t==='snap'){ if(isHost())return; applySnapshot(data.snap); return; }
-    if(data.t==='start'){ if(isHost())return; start(data.payload); return; }
+    if(data.t==='start'){ if(isHost())return; start(data.payload,true); return; }
     if(data.t==='end'){ if(isHost())return; on=false;$('msg').textContent=data.msg||'Round stopped.';$('menu').hidden=false;document.exitPointerLock&&document.exitPointerLock(); return; }
     if(data.t==='leave'){
       const id=data.id; const r=NET.remotes.get(id); if(r){S.remove(r.a.m);NET.remotes.delete(id); board(time);}
@@ -582,6 +588,12 @@ function netBroadcast(){
 }
 function applySnapshot(s){
   if(!s)return;
+  if(isNet()&&!isHost()&&!on&&!R.xr.isPresenting){
+    NET.pendingSnap=s; if(s.settings)applySettings(s.settings);
+    $('msg').textContent='Round in progress — press Play or Enter VR to join.'; netMsg('Round in progress — press Play or Enter VR to join.');
+    return;
+  }
+  NET.pendingSnap=null;
   if(s.settings)applySettings(s.settings);
   if(!me){me=actor();me.name=myName();me.color=$('color').value;me.id=NET.actorNr||0;const sp=spawnPos(0);me.p.set(sp.x,0,sp.z)}
   time=s.t||0;caught=s.caught;on=!!s.on;
@@ -709,6 +721,7 @@ function vrMove(dt){
 function spawnVR(){
   settle=0;paused=false;
   if(isNet()&&!isHost()){
+    if(!on && (NET.pendingStart||NET.pendingSnap)){ start(); rig.position.set(me?me.p.x:-25.5,0,me?me.p.z:0);rig.rotation.y=yaw;vel.set(0,0,0);hist=[];lastHead=null;hands.forEach(h=>h.was=false); return; }
     if(!on){netMsg('Host chooses settings and starts the round.');return}
     // join ongoing round in VR
     rig.position.set(me?me.p.x:-25.5,0,me?me.p.z:0);rig.rotation.y=yaw;vel.set(0,0,0);hist=[];lastHead=null;hands.forEach(h=>h.was=false);return;
@@ -717,7 +730,7 @@ function spawnVR(){
 }
 $('vrb').onclick=async()=>{
  if(!navigator.xr){$('msg').textContent='VR is not available here. Open this page in the Quest browser over https.';return}
- if(isNet()&&!isHost()&&!on){netMsg('Host chooses settings and starts the round.');$('msg').textContent='Join a room and wait for the host to start.';return}
+ if(isNet()&&!isHost()&&!on && !NET.pendingStart && !NET.pendingSnap){netMsg('Host chooses settings and starts the round.');$('msg').textContent='Join a room and wait for the host to start.';return}
  try{
   try{ac=ac||new AudioContext();ac.resume()}catch(e){}
   const session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
