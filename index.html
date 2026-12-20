@@ -122,11 +122,12 @@ function makePerson(color){
 }
 function makeVRPerson(color){
   const m=new THREE.Group();
-  // bean body
   const mat=new THREE.MeshLambertMaterial({color:color||'#3b82f6'});
   const bean=new THREE.Mesh(new THREE.SphereGeometry(.45,14,12),mat); bean.scale.set(1,1.25,1); bean.position.set(0,.75,0); m.add(bean); m.body=bean;
-  const head=new THREE.Mesh(new THREE.SphereGeometry(.28,12,10),new THREE.MeshLambertMaterial({color:'#c89a6a'})); head.position.set(0,1.45,0); m.add(head); m.head=head;
-  [-.1,.1].forEach(x=>{const e=new THREE.Mesh(new THREE.SphereGeometry(.04,8,8),new THREE.MeshLambertMaterial({color:'#111111'})); e.position.set(x,1.5,.24); m.add(e);});
+  const head=new THREE.Group(); head.position.set(0,1.45,0); m.add(head); m.head=head;
+  const headMesh=new THREE.Mesh(new THREE.SphereGeometry(.28,12,10),new THREE.MeshLambertMaterial({color:'#c89a6a'})); head.add(headMesh);
+  const visor=new THREE.Mesh(new THREE.BoxGeometry(.28,.12,.12),new THREE.MeshLambertMaterial({color:'#1f2a33'})); visor.position.set(0,.02,.22); head.add(visor);
+  [-.09,.09].forEach(x=>{const e=new THREE.Mesh(new THREE.SphereGeometry(.035,8,8),new THREE.MeshLambertMaterial({color:'#111111'})); e.position.set(x,.06,.25); head.add(e);});
   m.hands=[0,1].map(()=>{const h=new THREE.Mesh(new THREE.SphereGeometry(.12,10,10),new THREE.MeshLambertMaterial({color:color||'#3b82f6'})); h.position.set(0,.8,.3); m.add(h); return h;});
   m.kind='vr';
   return m;
@@ -238,9 +239,14 @@ function applyActorState(a,s,isBot){
   if(s.dir){a.dir.set(s.dir.x,s.dir.y,s.dir.z);}
   if(s.yaw!==undefined)a.yaw=s.yaw;
   if(s.pitch!==undefined)a.pitch=s.pitch;
+  if(s.headYaw!==undefined)a.headYaw=s.headYaw;
+  if(s.headPitch!==undefined)a.headPitch=s.headPitch;
   if(a.m){
-    if(a.vr && s.headYaw!==undefined) a.m.rotation.y = s.headYaw;
-    else if(a.dir && a.dir.lengthSq()>.001) a.m.rotation.y=Math.atan2(a.dir.x,a.dir.z);
+    if(!a.vr && a.dir && a.dir.lengthSq()>.001) a.m.rotation.y=Math.atan2(a.dir.x,a.dir.z);
+    if(a.m.head){
+      if(a.headYaw!==undefined) a.m.head.rotation.y = a.headYaw;
+      if(a.headPitch!==undefined) a.m.head.rotation.x = a.headPitch;
+    }
   }
   if(s.vy!==undefined)a.vy=s.vy;
   if(s.it!==undefined)a.it=s.it;
@@ -253,9 +259,7 @@ function applyActorState(a,s,isBot){
     if(a.body && a.body.material && a.body.material.color) a.body.material.color.set(col);
     if(a.m.hands) a.m.hands.forEach(h=>h.material.color.set(col));
     if(a.name) setNameTag(a.m,a.name,a.it?'#ff8a75':'#fff6dc');
-    if(a.vr && a.m.head && s.headYaw!==undefined) a.m.head.rotation.y = s.headYaw;
   }
-  if(s.headYaw!==undefined) a.headYaw=s.headYaw;
   if(s.hands){ a.hands=s.hands;
     if(a.m && a.m.hands){
       for(let i=0;i<2;i++){
@@ -541,9 +545,10 @@ function packActor(a,full){
   if(full){o.vy=+a.vy.toFixed(3);o.ground=!!a.ground;o.wall=!!a.wall}
   if(R.xr.isPresenting && a===me){
     o.vr=true;
-    const hp=new THREE.Vector3(); C.getWorldPosition(hp);
-    const fwd=new THREE.Vector3(0,0,-1).applyQuaternion(C.getWorldQuaternion(new THREE.Quaternion()));
-    o.headYaw = Math.atan2(fwd.x,fwd.z);
+    const q=C.getWorldQuaternion(new THREE.Quaternion());
+    const fwd=new THREE.Vector3(0,0,-1).applyQuaternion(q);
+    o.headYaw = +Math.atan2(fwd.x,fwd.z).toFixed(3);
+    o.headPitch = +Math.max(-1.2,Math.min(1.2,Math.asin(Math.max(-1,Math.min(1,-fwd.y))))).toFixed(3);
     o.hands = hands.map(h=>{
       const p = (h.last? h.last.clone(): h.g.getWorldPosition(new THREE.Vector3()));
       const rel = p.sub(a.p);
@@ -552,6 +557,7 @@ function packActor(a,full){
   } else if(a.vr && a.hands){
     o.hands = a.hands;
     if(a.headYaw!==undefined) o.headYaw=a.headYaw;
+    if(a.headPitch!==undefined) o.headPitch=a.headPitch;
   }
   return o;
 }
