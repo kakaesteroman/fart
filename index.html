@@ -117,6 +117,33 @@ function makePerson(color){
   box(.4,.22,.12,'#e0b98a',0,1.14,.28,m);
   for(const x of [-.38,.38])box(.16,.2,.1,'#8a5a34',x,1.35,0,m);
   for(const x of [-.55,.55]){box(.2,.9,.2,'#8a5a34',x,.6,.05,m);box(.28,.18,.3,'#c89a6a',x,.14,.1,m)}
+  m.kind='person';
+  return m;
+}
+function makeVRPerson(color){
+  const m=new THREE.Group();
+  // bean body
+  const mat=new THREE.MeshLambertMaterial({color:color||'#3b82f6'});
+  const bean=new THREE.Mesh(new THREE.SphereGeometry(.45,14,12),mat); bean.scale.set(1,1.25,1); bean.position.set(0,.75,0); m.add(bean); m.body=bean;
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.28,12,10),new THREE.MeshLambertMaterial({color:'#c89a6a'})); head.position.set(0,1.45,0); m.add(head); m.head=head;
+  [-.1,.1].forEach(x=>{const e=new THREE.Mesh(new THREE.SphereGeometry(.04,8,8),new THREE.MeshLambertMaterial({color:'#111111'})); e.position.set(x,1.5,.24); m.add(e);});
+  m.hands=[0,1].map(()=>{const h=new THREE.Mesh(new THREE.SphereGeometry(.12,10,10),new THREE.MeshLambertMaterial({color:color||'#3b82f6'})); h.position.set(0,.8,.3); m.add(h); return h;});
+  m.kind='vr';
+  return m;
+}
+function ensureAvatar(a){
+  const wantVR=!!a.vr && a!==me;
+  const want = wantVR ? 'vr' : 'person';
+  if(a.m && a.m.kind===want) return a.m;
+  const old=a.m;
+  const m = wantVR ? makeVRPerson(a.it?'#e8452c':(a.color||'#3b82f6')) : makePerson(a.it?'#e8452c':(a.color||'#a8713f'));
+  if(old){
+    m.position.copy(old.position); m.rotation.copy(old.rotation);
+    if(old.nameTag){old.remove(old.nameTag); m.add(old.nameTag); m.nameTag=old.nameTag;}
+    S.remove(old);
+  }
+  a.m=m; a.body=m.body; if(!m.nameTag) attachName(m,a.name||'Friend','#fff6dc');
+  S.add(m);
   return m;
 }
 let best=0,caught=null;
@@ -205,17 +232,39 @@ function ensureRemoteActors(){
 }
 function applyActorState(a,s,isBot){
   if(!a||!s)return;
+  if(s.vr!==undefined)a.vr=!!s.vr;
+  if(!isBot && a!==me) ensureAvatar(a);
   if(s.p){a.p.set(s.p.x,s.p.y,s.p.z);if(a.m)a.m.position.copy(a.p)}
-  if(s.dir){a.dir.set(s.dir.x,s.dir.y,s.dir.z);if(a.m&&a.dir.lengthSq()>.001)a.m.rotation.y=Math.atan2(a.dir.x,a.dir.z)}
-  if(s.vy!==undefined)a.vy=s.vy;
-  if(s.it!==undefined){a.it=s.it;if(a.body)a.body.material.color.set(a.it?'#e8452c':(a.color||'#a8713f'))}
-  if(s.cool!==undefined)a.cool=s.cool;
-  if(s.at!==undefined)a.at=s.at;
-  if(s.name!==undefined){a.name=s.name;if(a.m)setNameTag(a.m,a.name,a.it?'#ff8a75':'#fff6dc')}
-  if(s.color!==undefined&&!a.it){a.color=s.color;if(a.body&&!isBot)a.body.material.color.set(s.color)}
+  if(s.dir){a.dir.set(s.dir.x,s.dir.y,s.dir.z);}
   if(s.yaw!==undefined)a.yaw=s.yaw;
   if(s.pitch!==undefined)a.pitch=s.pitch;
-  if(s.vr!==undefined)a.vr=s.vr;
+  if(a.m){
+    if(a.vr && s.headYaw!==undefined) a.m.rotation.y = s.headYaw;
+    else if(a.dir && a.dir.lengthSq()>.001) a.m.rotation.y=Math.atan2(a.dir.x,a.dir.z);
+  }
+  if(s.vy!==undefined)a.vy=s.vy;
+  if(s.it!==undefined)a.it=s.it;
+  if(s.cool!==undefined)a.cool=s.cool;
+  if(s.at!==undefined)a.at=s.at;
+  if(s.name!==undefined){a.name=s.name;}
+  if(s.color!==undefined){a.color=s.color;}
+  if(a.m){
+    const col = a.it ? '#e8452c' : (a.color || (isBot?'#a8713f':'#3b82f6'));
+    if(a.body && a.body.material && a.body.material.color) a.body.material.color.set(col);
+    if(a.m.hands) a.m.hands.forEach(h=>h.material.color.set(col));
+    if(a.name) setNameTag(a.m,a.name,a.it?'#ff8a75':'#fff6dc');
+    if(a.vr && a.m.head && s.headYaw!==undefined) a.m.head.rotation.y = s.headYaw;
+  }
+  if(s.headYaw!==undefined) a.headYaw=s.headYaw;
+  if(s.hands){ a.hands=s.hands;
+    if(a.m && a.m.hands){
+      for(let i=0;i<2;i++){
+        const h=s.hands[i]; if(!h) continue;
+        a.m.hands[i].position.set(h.x, h.y, h.z);
+        if(h.q && a.m.hands[i].quaternion) a.m.hands[i].quaternion.set(h.q.x,h.q.y,h.q.z,h.q.w);
+      }
+    }
+  }
 }
 function start(data){
  if(isNet()&&!isHost()&&!data){netMsg('Host chooses settings and starts the round.');return false}
@@ -431,10 +480,11 @@ function wireConn(conn,isIncoming){
   });
   conn.on('error',(e)=>{console.warn('conn error',e)});
 }
-function ensureRemoteById(id,name,color){
+function ensureRemoteById(id,name,color,vr){
   let r=NET.remotes.get(id);
   if(!r){
-    const a=actor();a.id=id;a.name=name||'Friend';a.color=color||'#3b82f6';a.m=makePerson(a.color);a.body=a.m.body;attachName(a.m,a.name,'#fff6dc');S.add(a.m);
+    const a=actor();a.id=id;a.name=name||'Friend';a.color=color||'#3b82f6';a.vr=!!vr;
+    ensureAvatar(a);
     r={a,last:performance.now()};NET.remotes.set(id,r);
   }
   return r;
@@ -487,15 +537,28 @@ function netLeave(silent){
   netStat('offline');if(!silent)netMsg('Left room.');$('leaveBtn').hidden=true;
 }
 function packActor(a,full){
-  const o={p:{x:+a.p.x.toFixed(3),y:+a.p.y.toFixed(3),z:+a.p.z.toFixed(3)},dir:{x:+a.dir.x.toFixed(3),y:+a.dir.y.toFixed(3),z:+a.dir.z.toFixed(3)},it:!!a.it,cool:+(a.cool||0).toFixed(2),at:(a.at===undefined||a.at===null)?null:+(+a.at).toFixed(2),name:a.name||'',color:a.color||'#a8713f',yaw:+(a.yaw||yaw||0).toFixed(3),pitch:+(a.pitch||pitch||0).toFixed(3),vr:!!R.xr.isPresenting&&a===me};
+  const o={p:{x:+a.p.x.toFixed(3),y:+a.p.y.toFixed(3),z:+a.p.z.toFixed(3)},dir:{x:+a.dir.x.toFixed(3),y:+a.dir.y.toFixed(3),z:+a.dir.z.toFixed(3)},it:!!a.it,cool:+(a.cool||0).toFixed(2),at:(a.at===undefined||a.at===null)?null:+(+a.at).toFixed(2),name:a.name||'',color:a.color||'#a8713f',yaw:+(a.yaw||yaw||0).toFixed(3),pitch:+(a.pitch||pitch||0).toFixed(3),vr:!!(R.xr.isPresenting&&a===me) || !!a.vr};
   if(full){o.vy=+a.vy.toFixed(3);o.ground=!!a.ground;o.wall=!!a.wall}
+  if(R.xr.isPresenting && a===me){
+    o.vr=true;
+    const hp=new THREE.Vector3(); C.getWorldPosition(hp);
+    const fwd=new THREE.Vector3(0,0,-1).applyQuaternion(C.getWorldQuaternion(new THREE.Quaternion()));
+    o.headYaw = Math.atan2(fwd.x,fwd.z);
+    o.hands = hands.map(h=>{
+      const p = (h.last? h.last.clone(): h.g.getWorldPosition(new THREE.Vector3()));
+      const rel = p.sub(a.p);
+      return {x:+rel.x.toFixed(3),y:+rel.y.toFixed(3),z:+rel.z.toFixed(3)};
+    });
+  } else if(a.vr && a.hands){
+    o.hands = a.hands;
+    if(a.headYaw!==undefined) o.headYaw=a.headYaw;
+  }
   return o;
 }
 function netSendState(){
   if(!NET.ready)return;
   const now=performance.now(); if(now-NET.lastSend<50) return; NET.lastSend=now;
   const data=packActor(me,false);
-  if(R.xr.isPresenting){data.vr=true;data.head={x:+C.getWorldPosition(new THREE.Vector3()).x.toFixed(3),y:+C.getWorldPosition(new THREE.Vector3()).y.toFixed(3),z:+C.getWorldPosition(new THREE.Vector3()).z.toFixed(3)};}
   if(isHost()) return; // host sends in snapshot
   netSendToHost({t:'state',id:NET.actorNr,name:me.name,color:me.color,state:data});
 }
