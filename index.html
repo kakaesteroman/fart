@@ -24,7 +24,7 @@ button{background:#ffb830;color:#17352b;font-weight:700}
 <label>Difficulty <select id="diff"><option value="0">Easy</option><option value="1" selected>Normal</option><option value="2">Hard</option><option value="3">Expert</option><option value="4">Expert+</option><option value="5">Insane</option></select></label>
 <div>You: <input id="name" maxlength="12" placeholder="Your name" aria-label="Your name"> <input id="color" type="color" value="#ff8833" aria-label="Your color"></div>
 <div id="netbox">
-  <div>Multiplayer: <input id="room" maxlength="12" placeholder="Room code" aria-label="Room code"> <span id="netstat">offline</span></div>
+  <div>Multiplayer: <input id="room" maxlength="12" placeholder="Room code" aria-label="Room code"> <button id="newRoom" style="padding:4px 8px">New code</button> <span id="netstat">offline</span></div>
   <div style="display:flex;gap:8px;justify-content:center"><button id="hostBtn">Host</button><button id="joinBtn">Join</button><button id="leaveBtn" hidden>Leave</button></div>
   <div id="netmsg" style="font-size:.9rem;opacity:.9"></div>
 </div>
@@ -94,7 +94,8 @@ const NET={peer:null,hostConn:null,conns:new Map(),peerIds:new Map(),role:'off',
 const myName=()=>$('name').value.trim()||'Player';
 function netMsg(t){$('netmsg').textContent=t||''}
 function netStat(t){$('netstat').textContent=t}
-function roomCode(){return ($('room').value.trim()||'forest').slice(0,12)}
+function randCode(){const a='abcdefghjkmnpqrstuvwxyz23456789';let s='';for(let i=0;i<5;i++)s+=a[Math.random()*a.length|0];return s}
+function roomCode(){return ($('room').value.trim()||$('room').placeholder||'forest').slice(0,12)}
 function isHost(){return NET.role==='host'}
 function isNet(){return NET.role==='host'||NET.role==='guest'}
 function labelTex(text,color){
@@ -613,6 +614,8 @@ function applySnapshot(s){
   roster=allActors();board(time);
   if(!on&&$('menu').hidden){$('menu').hidden=false}
 }
+$('newRoom').onclick=()=>{$('room').value=randCode()};
+if(!$('room').value) $('room').value=randCode();
 $('hostBtn').onclick=()=>netConnect('host');
 $('joinBtn').onclick=()=>netConnect('guest');
 $('leaveBtn').onclick=()=>netLeave();
