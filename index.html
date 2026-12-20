@@ -676,9 +676,29 @@ function handPos(h){
  const head=headPos(),d=h.g.getWorldPosition(V()).sub(head);
  return head.add(d.multiplyScalar(1.2).clampLength(0,CFG.arm));
 }
+function vrTurn(dt){
+ let turn=0;
+ for(const h of hands){
+  if(h.side!=='right'||!h.pad||!h.pad.axes) continue;
+  const ax = h.pad.axes;
+  let x = ax.length>=4 ? ax[2] : ax[0];
+  if(Math.abs(x)<0.2) x=0;
+  turn += x;
+ }
+ if(!turn) return;
+ const before=headPos();
+ rig.rotation.y -= turn * 1.8 * dt;
+ rig.updateMatrixWorld(true);
+ const after=headPos();
+ rig.position.add(before.sub(after));
+ rig.updateMatrixWorld(true);
+ // prevent locomotion jump
+ if(lastHead){ lastHead=headPos(); lastRig.copy(rig.position); for(const h of hands){ h.last = handPos(h); } }
+}
 function vrMove(dt){
  if(dt<=0)return;
  if(!lastHead){if(!C.position.y||++settle<20)return;lift.position.y=EYE-C.position.y;lastHead=headPos();lastRig.copy(rig.position);hands.forEach(h=>h.last=handPos(h))}
+ vrTurn(dt);
  const push=V();let touching=0,active=0;
  for(const h of hands){
   const cur=handPos(h),move=cur.clone().sub(h.last);move.y-=2*9.8*dt*dt;
